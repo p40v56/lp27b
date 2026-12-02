@@ -9,6 +9,9 @@
 - [x] Select Resend for required email delivered tracking; connection and domain setup deferred until implementation.
 - [x] Keep privacy notice private and offline seating until sign-out.
 - [x] Confirm no extra user profile data; retain invitation-recipient records required by the brief.
-- [ ] Resolve WhatsApp privacy-notice requirements and consent for added numbers.
-- [ ] Complete remaining Step 0 choices and verify Lovable service requirements before foundations.
+- [x] Hold WhatsApp setup; do not publish a public messaging privacy policy.
+- [x] Require recorded confirmation of the number owner's permission when another recipient adds their number.
+- [x] Complete Step 0 choices.
+- [ ] Verify daily database/file backup and restore coverage before claiming safekeeping complete.
+- [ ] WhatsApp setup blocked by the couple's decision to keep the privacy notice private.
 - [ ] Foundations, then each approved stage in the brief with fake guests and acceptance tests.
