@@ -21,6 +21,8 @@ import { weddingManagement,manageWedding,type ManagementData,type ManageInput } 
 import { guestText,downloadText } from '@/lib/wedding-rules';
 import type { WeddingLocale } from '@/lib/wedding-copy';
 const languageOptions=[{value:'fr',label:'Français'},{value:'en',label:'English'},{value:'ar',label:'لبناني · arabe'},{value:'ar-Latn',label:'Lebanese · latin'}];
+// Every tab whose content is rendered here. The dashboard reads this list, so a tab added below cannot be left blank.
+export const suiteTabs=['groups','settings','event','travel','dress','audit','replies','content','seating','photos','messages','exports'];
 export function AdminWeddingSuite({tab}:{tab:string}) {
  const fetch=useServerFn(weddingManagement),save=useServerFn(manageWedding),cache=useQueryClient();
  const query=useQuery({queryKey:['wedding-management'],queryFn:()=>fetch()});

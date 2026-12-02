@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { adminOverview } from "@/lib/admin.functions";
 import { readSettings } from "@/lib/wedding-settings";
-import { AdminWeddingSuite } from "@/components/admin-wedding-suite";
+import { AdminWeddingSuite, suiteTabs } from "@/components/admin-wedding-suite";
 import { ReplyStats } from "@/components/admin-stats";
 
 export function AdminDashboard({email}:{email:string}) {
@@ -44,7 +44,7 @@ export function AdminDashboard({email}:{email:string}) {
       </div>
     </>}
     {tab === "guests" && <section><div className="flex flex-wrap items-center justify-between gap-5"><h2 className="font-display text-3xl">Invités et groupes</h2><Input aria-label="Rechercher un invité" placeholder="Rechercher un invité" value={search} onChange={e=>setSearch(e.target.value)} className="h-11 max-w-xs" /></div><div className="mt-7 divide-y">{filtered.map(guest=><div key={guest.id} className="grid gap-2 py-5 sm:grid-cols-2"><p>{guest.name}</p><p className="text-sm text-muted-foreground">{data.groups.find(g=>g.id===guest.group_id)?.display_name}</p></div>)}{!filtered.length && <p className="py-6 text-sm text-muted-foreground">Aucun invité trouvé.</p>}</div></section>}
-    {["groups","replies","messages","content","seating","photos","exports","settings","event","audit"].includes(tab) && <AdminWeddingSuite key={tab} tab={tab} />}
+    {suiteTabs.includes(tab) && <AdminWeddingSuite key={tab} tab={tab} />}
     {tab === "services" && <section><h2 className="font-display text-3xl">Services et confidentialité</h2><p className="mt-3 text-sm text-muted-foreground">Les invitations et annonces restent désactivées. Seuls les codes de test administrateur sont autorisés.</p><div className="mt-7 divide-y">{services.map(service=><div key={service.name} className="flex flex-wrap items-start justify-between gap-4 py-6"><div><h3 className="font-medium">{service.name}</h3><p className="mt-2 max-w-lg text-sm leading-6 text-muted-foreground">{service.detail}</p></div><span className="flex items-center gap-2 text-sm text-muted-foreground">{service.ready ? <Check className="size-4 text-primary" />:service.name==="WhatsApp"?<Pause className="size-4" />:<Clock3 className="size-4 text-stationery-gold" />}{service.state}</span></div>)}</div></section>}
   </div>;
 }
