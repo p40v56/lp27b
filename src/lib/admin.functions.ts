@@ -1,7 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
-import { mayReadAdminData } from "@/lib/admin-policy";
+import { adminCodeSender, mayReadAdminData } from "@/lib/admin-policy";
 
 export const adminIdentity = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
@@ -49,6 +49,7 @@ export const saveAdminEvent = createServerFn({ method: "POST" })
   });
 
 // This public action sends only hosted Auth-generated codes to existing administrator accounts.
+// Owner tests use Resend's restricted sender without claiming the wedding domain is verified.
 // It never creates users, grants roles, or returns a code to the browser.
 export const requestAdminCode = createServerFn({ method: "POST" })
   .inputValidator((input: unknown) => z.object({ email: z.string().email().max(254) }).parse(input))
@@ -56,8 +57,8 @@ export const requestAdminCode = createServerFn({ method: "POST" })
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { data: settings } = await supabaseAdmin.from("wedding_settings").select("values").single();
     const config = settings?.values && typeof settings.values === "object" && !Array.isArray(settings.values) ? settings.values : {};
-    const sender = config['sender_email'];
-    if (typeof sender !== "string" || config['sender_verified'] !== true || config['access_email_enabled'] !== true) return { status: "setup_required" as const };
+    const sender = adminCodeSender(config, data.email);
+    if (!sender) return { status: "setup_required" as const };
     const connectionKey = process.env['RESEND_API_KEY'];
     const gatewayKey = process.env['LOVABLE_API_KEY'];
     if (!connectionKey || !gatewayKey) return { status: "setup_required" as const };

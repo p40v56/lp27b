@@ -37,3 +37,4 @@ use the editor.
 - Use the public /admin portal for sign-in and MFA setup only; fetch management data through authenticated server functions whose role and AAL2 checks precede every private query.
 - Generate emailed access codes with hosted Auth and deliver through the connected email provider only after the sender is verified and access-email sending is explicitly enabled; never generate custom OTPs or expose them in responses.
 - Record administrative event and setting changes with database audit triggers; clients may only read the audit log.
+- Temporary administrator email tests must use an explicitly configured single recipient and the provider's owner-only sender, without marking the official domain verified; this prevents test mode from enabling guest or announcement delivery.

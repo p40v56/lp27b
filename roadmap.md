@@ -1,8 +1,10 @@
 # Wedding website roadmap
 - [x] Create Philippe's administrator account, sign-in portal, mandatory second step, private management dashboard and service status page.
-- [ ] Enable emailed administrator codes — waiting for an owned sender domain verified in Resend.
+- [x] Enable Philippe's restricted temporary administrator-code test; provider accepted a code sent through the Administration page.
+- [ ] Activate official sending from mariage@lp27.fr — waiting for Resend to verify lp27.fr.
+- [ ] Verify Philippe's complete email-code and MFA sign-in — waiting for Philippe to enter his personal codes.
 - [ ] Connect Spotify song search — waiting for the Spotify developer application credentials.
-- [x] Keep WhatsApp paused and all live sends off.
+- [x] Keep WhatsApp and invitation/announcement sending paused; only Philippe's administrator-code test is enabled.
 - [x] Read brief and inspect the supplied postcard and references.
 - [x] Record revised hosting: build on Lovable; Hostinger deployment deferred.
 - [x] Record both Lebanese Arabic scripts, one initial event, editable RSVPs after deadline, optional songs, and either update channel.
@@ -20,7 +22,7 @@
 - [ ] WhatsApp setup blocked by the couple's decision to keep the privacy notice private.
 - [x] Public non-identifying watercolor landing verified on desktop and phone, with all four language choices.
 - [x] Cloud connected; private bucket, group/recipient/guest/event model, two protected admin slots and invitation-only configuration prepared.
-- [x] Resend connected; no live messages sent.
+- [x] Resend connected; Philippe's administrator-code test accepted, no guest messages sent.
 - [ ] Provision the second administrator account — waiting for its email address.
 - [ ] Complete personal invitation access and emailed one-time codes — waiting for owned sender domain and verification.
 - [ ] Validate foundations with fake guests before starting group space, admin, messaging, content, seating and photos.
