@@ -128,6 +128,7 @@ describe("Floor plan positions", () => {
     ]);
     const spots = new Set(spread.map((t) => `${t.x}:${t.y}`));
     expect(spots.size).toBe(4);
-    expect(spread.find((t) => t.id === "d")).toEqual({ id: "d", x: 10, y: 12 });
+    // A table too close to an edge is brought in, so the places around it stay on the plan.
+    expect(spread.find((t) => t.id === "d")).toEqual({ id: "d", x: 10, y: 14 });
   });
 });

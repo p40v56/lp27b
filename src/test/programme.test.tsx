@@ -78,6 +78,9 @@ describe("Programme settings", () => {
       image: "",
       address: "1 rue du Parc",
       published: true,
+      rsvp: false,
+      meal: true,
+      eventId: "",
     });
   });
 
@@ -245,7 +248,7 @@ describe("Programme timeline", () => {
 });
 
 describe("Programme editor for the administrators", () => {
-  const data = { settings: { wedding_date: "2027-06-24" }, programmeImages: {} };
+  const data = { settings: { wedding_date: "2027-06-24" }, programmeImages: {}, events: [] };
   const management = data as unknown as ManagementData;
 
   it("lists the proposed moments and saves an added one in time order", async () => {
@@ -287,6 +290,9 @@ describe("Programme editor for the administrators", () => {
       image: "art:toast",
       address: "",
       published: true,
+      rsvp: false,
+      meal: true,
+      eventId: "",
     });
   });
 
@@ -299,5 +305,60 @@ describe("Programme editor for the administrators", () => {
     fireEvent.click(screen.getByRole("button", { name: "Enregistrer le programme" }));
     const sent = act.mock.calls[0]?.[0] as { moments: { id: string }[] };
     expect(sent.moments.map((m) => m.id)).toEqual(["ceremonie", "diner", "tiramisu", "soiree"]);
+  });
+
+  it("asks guests for a reply on a moment, with or without a dish", () => {
+    const act = vi.fn().mockResolvedValue(true);
+    render(<ProgrammeManager data={management} act={act} busy={false} />);
+    expect(screen.getByRole("status")).toHaveTextContent("Aucun moment ne demande de réponse");
+    fireEvent.click(screen.getByRole("checkbox", { name: /Demander une réponse aux invités/ }));
+    fireEvent.click(screen.getByRole("checkbox", { name: /Avec le choix du plat/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Enregistrer le programme" }));
+    const sent = act.mock.calls[0]?.[0] as {
+      moments: { id: string; rsvp: boolean; meal: boolean; eventId: string }[];
+    };
+    expect(sent.moments.map((m) => [m.id, m.rsvp, m.meal])).toEqual([
+      ["ceremonie", true, false],
+      ["cocktail", false, true],
+      ["diner", false, true],
+      ["tiramisu", false, true],
+      ["soiree", false, true],
+    ]);
+  });
+
+  it("takes over a reply event created before the programme, hidden from the timeline", () => {
+    const act = vi.fn().mockResolvedValue(true);
+    const eventId = "30000000-0000-4000-8000-000000000001";
+    const withEvent = {
+      ...data,
+      events: [
+        {
+          id: eventId,
+          name: { fr: "Mariage" },
+          venue: { fr: "Château" },
+          starts_at: "2027-06-24T14:30:00Z",
+          time_zone: "Europe/Paris",
+          published: true,
+        },
+        { id: "30000000-0000-4000-8000-000000000009", name: { fr: "Ancien" }, published: false },
+      ],
+    } as unknown as ManagementData;
+    render(<ProgrammeManager data={withEvent} act={act} busy={false} />);
+    expect(screen.getByRole("button", { name: /Mariage/ })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Ancien/ })).toBeNull();
+    // It is already a change to save: from then on the programme alone decides what is asked.
+    fireEvent.click(screen.getByRole("button", { name: "Enregistrer le programme" }));
+    const sent = act.mock.calls[0]?.[0] as { moments: Record<string, unknown>[] };
+    expect(sent.moments).toHaveLength(6);
+    expect(sent.moments.find((m) => m["eventId"] === eventId)).toMatchObject({
+      id: `e-${eventId}`,
+      date: "2027-06-24",
+      time: "16:30",
+      title: { fr: "Mariage" },
+      address: "Château",
+      published: false,
+      rsvp: true,
+      meal: true,
+    });
   });
 });

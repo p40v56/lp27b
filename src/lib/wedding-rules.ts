@@ -54,6 +54,64 @@ export function missingReplies(
   return { unanswered, openSlots: slots.filter((s) => s.state === "unanswered").length };
 }
 
+/** Keeps a table, with the places around it, inside the edges of the plan. */
+export function insidePlan(x: number, y: number) {
+  return {
+    x: Math.min(91, Math.max(9, Math.round(x))),
+    y: Math.min(86, Math.max(14, Math.round(y))),
+  };
+}
+
+/** The place chosen for each guest at their table, by guest: 0 is the place at the top. */
+export function readSeatPositions(values: unknown): Record<string, number> {
+  const saved: unknown =
+    values && typeof values === "object" && !Array.isArray(values)
+      ? Reflect.get(values, "seat_positions")
+      : undefined;
+  const result: Record<string, number> = {};
+  if (!saved || typeof saved !== "object" || Array.isArray(saved)) return result;
+  for (const [guestId, place] of Object.entries(saved))
+    if (typeof place === "number" && Number.isInteger(place) && place >= 0 && place < 40)
+      result[guestId] = place;
+  return result;
+}
+
+/**
+ * Who sits on each place around a table. A guest with a chosen place gets it;
+ * the others take the free places in turn, so every seated guest shows on the
+ * plan even before places were chosen one by one.
+ */
+export function seatLayout<T extends { guest_id: string; guest_name: string }>(
+  capacity: number,
+  seated: T[],
+  positions: Record<string, number>,
+): (T | null)[] {
+  const places: (T | null)[] = Array.from({ length: Math.max(0, capacity) }, () => null);
+  const waiting: T[] = [];
+  const ordered = [...seated].sort(
+    (a, b) => a.guest_name.localeCompare(b.guest_name) || a.guest_id.localeCompare(b.guest_id),
+  );
+  for (const seat of ordered) {
+    const place = positions[seat.guest_id];
+    if (place !== undefined && place < places.length && !places[place]) places[place] = seat;
+    else waiting.push(seat);
+  }
+  for (const seat of waiting) {
+    const free = places.indexOf(null);
+    if (free === -1) break;
+    places[free] = seat;
+  }
+  return places;
+}
+
+/** A free spot for a new table, away from the tables already on the plan. */
+export function freeTableSpot(tables: { x: number; y: number }[]) {
+  for (let y = 20; y <= 80; y += 20)
+    for (let x = 14; x <= 86; x += 18)
+      if (!tables.some((t) => Math.abs(t.x - x) < 14 && Math.abs(t.y - y) < 16)) return { x, y };
+  return { x: 50, y: 50 };
+}
+
 /**
  * Places tables on the floor plan. A position chosen by the administrators is
  * kept. Tables that still share one exact spot were never positioned: those are
@@ -69,12 +127,14 @@ export function tablePositions<T extends { id: string; x: number; y: number }>(t
   return tables.map((t) => {
     const index = unplaced.indexOf(t);
     if (index === -1) {
-      return { id: t.id, x: Math.min(92, Math.max(8, t.x)), y: Math.min(90, Math.max(10, t.y)) };
+      return { id: t.id, ...insidePlan(t.x, t.y) };
     }
     return {
       id: t.id,
-      x: Math.round(((index % columns) + 0.5) * (100 / columns)),
-      y: Math.round((Math.floor(index / columns) + 0.5) * (100 / rows)),
+      ...insidePlan(
+        ((index % columns) + 0.5) * (100 / columns),
+        (Math.floor(index / columns) + 0.5) * (100 / rows),
+      ),
     };
   });
 }

@@ -18,7 +18,9 @@ export function AddInvitation({data,onCreated}:{data:ManagementData;onCreated:(v
  const [open,setOpen]=useState(false),[busy,setBusy]=useState(false),[message,setMessage]=useState('');
  const [name,setName]=useState(''),[email,setEmail]=useState(''),[groupId,setGroupId]=useState('new'),[groupName,setGroupName]=useState('');
  const [locale,setLocale]=useState<WeddingLocale>('fr'),[companions,setCompanions]=useState(''),[slots,setSlots]=useState('0'),[events,setEvents]=useState<string[]>([]);
- function start(){setName('');setEmail('');setGroupId('new');setGroupName('');setLocale('fr');setCompanions('');setSlots('0');setEvents(data.events.map(e=>e.id));setMessage('');setOpen(true);}
+ // Only the moments that ask for a reply are offered; with none yet, the guest is asked as soon as one does.
+ const offered=data.events.filter(e=>e.published);
+ function start(){setName('');setEmail('');setGroupId('new');setGroupName('');setLocale('fr');setCompanions('');setSlots('0');setEvents((offered.length?offered:data.events).map(e=>e.id));setMessage('');setOpen(true);}
  async function submit(event:FormEvent){event.preventDefault();setBusy(true);setMessage('');try{
    const result=await create({data:{groupId:groupId==='new'?null:groupId,groupName:groupName.trim()||name,name,email,locale,companions:companions.split('\n').map(v=>v.trim()).filter(Boolean),events,slots:Number(slots)}});
    setOpen(false);await onCreated(result);
@@ -31,7 +33,7 @@ export function AddInvitation({data,onCreated}:{data:ManagementData;onCreated:(v
  <Choice label="Langue préférée du groupe et de l’invitation" value={locale} onChange={value=>setLocale(value as WeddingLocale)} options={languages}/>
  <Field label="Autres personnes invitées dans ce groupe"><Textarea value={companions} onChange={e=>setCompanions(e.target.value)} placeholder="Un nom par ligne"/></Field>
  {groupId==='new'&&<Field label="Places supplémentaires accordées"><Input type="number" min={0} max={10} required value={slots} onChange={e=>setSlots(e.target.value)}/></Field>}
- <fieldset className="space-y-3"><legend className="mb-3 text-sm">Événements inclus</legend>{data.events.map(e=><label key={e.id} className="flex items-center gap-3 text-sm"><Checkbox checked={events.includes(e.id)} onCheckedChange={v=>setEvents(old=>v===true?[...old,e.id]:old.filter(id=>id!==e.id))}/>{guestText(e.name,'fr')}{!e.published&&<span className="text-xs text-muted-foreground">Non publié</span>}</label>)}</fieldset>
+ {offered.length?<fieldset className="space-y-3"><legend className="mb-3 text-sm">Réponses demandées à ces invités</legend>{offered.map(e=><label key={e.id} className="flex items-center gap-3 text-sm"><Checkbox checked={events.includes(e.id)} onCheckedChange={v=>setEvents(old=>v===true?[...old,e.id]:old.filter(id=>id!==e.id))}/>{guestText(e.name,'fr')}</label>)}</fieldset>:<p className="text-xs text-muted-foreground">Aucun moment du programme ne demande encore de réponse. Ces invités seront interrogés dès qu’un moment la demandera.</p>}
  {message&&<p role="alert" className="text-sm text-destructive">{message}</p>}
  <Button disabled={busy||!events.length} className="w-full"><Link2/>{busy?'Ajout en cours…':'Ajouter et préparer le lien'}</Button>
  </form></DialogContent></Dialog></>;

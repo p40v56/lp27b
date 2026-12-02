@@ -29,6 +29,7 @@ vi.mock("@/lib/wedding.functions", () => ({
   saveGuestResponse: vi.fn(),
   savePlusOne: vi.fn(),
   uploadWeddingPhoto: vi.fn(),
+  saveGroupMessage: vi.fn(),
   shareMemoryNote: vi.fn(),
   requestGuestCode: vi.fn(),
 }));
@@ -61,6 +62,12 @@ const invitation = {
   tables: [],
   seats: [],
   photos: [],
+<<<<<<< HEAD
+  programme: [],
+  groupMessage: "",
+  noMealEvents: [],
+=======
+>>>>>>> 1880263a1618cbcf1ed8d5c7bb463499eab9a333
   settings: {
     seatingPublished: false,
     seatingDate: "",

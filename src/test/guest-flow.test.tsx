@@ -16,6 +16,7 @@ const calls = vi.hoisted(() => ({
   search: vi.fn(),
   note: vi.fn(),
   upload: vi.fn(),
+  groupNote: vi.fn(),
 }));
 vi.stubGlobal(
   "ResizeObserver",
@@ -33,6 +34,7 @@ vi.mock("@/lib/wedding.functions", () => ({
   updateGuestDetails: calls.details,
   shareMemoryNote: calls.note,
   uploadWeddingPhoto: calls.upload,
+  saveGroupMessage: calls.groupNote,
 }));
 vi.mock("@/lib/spotify.functions", () => ({ spotifyTrackSearch: calls.search }));
 
@@ -88,6 +90,12 @@ function invitation(
     tables: [],
     seats: [],
     photos: [],
+<<<<<<< HEAD
+    programme: [],
+    groupMessage: "",
+    noMealEvents: [],
+=======
+>>>>>>> 1880263a1618cbcf1ed8d5c7bb463499eab9a333
     settings: {
       seatingPublished: true,
       seatingDate: "",
@@ -250,6 +258,60 @@ describe("Reply with the song promise", () => {
   });
 });
 
+describe("A note for the couple", () => {
+  it("saves the group's optional note with the reply button", async () => {
+    calls.groupNote.mockResolvedValue({ saved: true });
+    page(<GroupRsvp data={invitation()} locale="en" />);
+    fireEvent.change(screen.getByLabelText("A note for the couple (optional)"), {
+      target: { value: "  I will only be at the church.  " },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save my reply" }));
+    await waitFor(() =>
+      expect(calls.groupNote).toHaveBeenCalledExactlyOnceWith({
+        data: { groupId: group, text: "I will only be at the church." },
+      }),
+    );
+    expect(await screen.findByText("Your reply has been saved.")).toBeInTheDocument();
+    expect(calls.response).not.toHaveBeenCalled();
+  });
+
+  it("shows the note already saved and does not send it again unchanged", async () => {
+    page(<GroupRsvp data={invitation({ groupMessage: "See you there" })} locale="en" />);
+    expect(screen.getByLabelText("A note for the couple (optional)")).toHaveValue("See you there");
+    fireEvent.click(screen.getByRole("button", { name: "Save my reply" }));
+    await screen.findByRole("status");
+    expect(calls.groupNote).not.toHaveBeenCalled();
+  });
+
+  it("offers a dish only for the moments that have one", () => {
+    const church = "30000000-0000-4000-8000-000000000002";
+    const event = (id: string, name: string) => ({
+      id,
+      name: { en: name },
+      venue: {},
+      starts_at: null,
+      time_zone: null,
+      published: true,
+    });
+    page(
+      <GroupRsvp
+        data={invitation({
+          events: [event(wedding, "Dinner"), event(church, "Church")],
+          eligibility: [
+            { guest_id: camille, event_id: wedding },
+            { guest_id: camille, event_id: church },
+            { guest_id: alex, event_id: wedding },
+          ],
+          noMealEvents: [church],
+        })}
+        locale="en"
+      />,
+    );
+    expect(screen.getByLabelText(/— Dinner — Camille Exemple/)).toBeInTheDocument();
+    expect(screen.queryByLabelText(/— Church — Camille Exemple/)).toBeNull();
+  });
+});
+
 describe("Find my table", () => {
   const tables = [
     { id: "t1", name: "Cèdre", capacity: 8, x: 20, y: 30 },
@@ -268,21 +330,63 @@ describe("Find my table", () => {
     },
   ];
 
-  it("highlights each table of a family seated apart and names its member there", () => {
-    const { container } = page(<Seating data={invitation({ tables, seats })} locale="en" />);
+  it("draws one dot per place and colours the places of the viewing group", () => {
+    const { container } = page(
+      <Seating
+        data={invitation({ tables, seats }, { seatPositions: { [camille]: 3 } })}
+        locale="en"
+      />,
+    );
     const own = [...container.querySelectorAll('.floor-table[data-own="true"]')];
     expect(own.map((table) => table.id)).toEqual(["plan-t1", "plan-t2"]);
-    expect(own[0]).toHaveTextContent("Camille Exemple");
-    expect(own[1]).toHaveTextContent("Alex Exemple");
     expect(container.querySelector("#plan-t3")).toHaveAttribute("data-own", "false");
+    // Eight places around each of the three tables.
+    expect(container.querySelectorAll(".floor-plan .floor-seat")).toHaveLength(24);
+    const places = [...container.querySelectorAll("#plan-t1 .floor-seat")];
+    // Camille sits on the place chosen for her, in the group's colour.
+    expect(places.map((place) => place.getAttribute("data-state")).indexOf("own")).toBe(3);
+    expect(places[3]).toHaveAccessibleName("Camille Exemple — Cèdre");
+    expect(
+      screen.getByRole("button", { name: "Sami Autre — Jasmin" }).getAttribute("data-state"),
+    ).toBe("taken");
+    expect(screen.getByRole("button", { name: "Free seat — Jasmin, seat 2" })).toHaveAttribute(
+      "data-state",
+      "free",
+    );
     // The complete named plan stays readable as text.
     expect(screen.getByText("Sami Autre")).toBeInTheDocument();
   });
 
-  it("opens the names of a table when it is tapped", () => {
-    const { container } = page(<Seating data={invitation({ tables, seats })} locale="en" />);
-    fireEvent.click(container.querySelector("#plan-t3") as HTMLElement);
+  it("names the person on any place that is pressed", () => {
+    page(<Seating data={invitation({ tables, seats })} locale="en" />);
+    fireEvent.click(screen.getByRole("button", { name: "Sami Autre — Jasmin" }));
+    const detail = screen.getByRole("status");
+    expect(within(detail).getAllByText("Sami Autre").length).toBeGreaterThan(0);
+    expect(within(detail).getByText(/Jasmin/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Free seat — Jasmin, seat 3" }));
+    expect(within(screen.getByRole("status")).getByText("Free seat")).toBeInTheDocument();
+  });
+
+  it("opens the names of a table when its centre is pressed", () => {
+    page(<Seating data={invitation({ tables, seats })} locale="en" />);
+    fireEvent.click(screen.getByRole("button", { name: "Jasmin, 1/8" }));
     expect(within(screen.getByRole("status")).getByText("Sami Autre")).toBeInTheDocument();
+  });
+
+  it("finds someone by name and points at their place", () => {
+    const { container } = page(<Seating data={invitation({ tables, seats })} locale="en" />);
+    fireEvent.change(screen.getByRole("searchbox", { name: "Search for a person or a table" }), {
+      target: { value: "sami" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /Sami Autre · Jasmin/ }));
+    expect(container.querySelector('.floor-seat[data-found="true"]')).toHaveAccessibleName(
+      "Sami Autre — Jasmin",
+    );
+    expect(container.querySelector(".floor-bubble")).toHaveTextContent("Sami Autre");
+    fireEvent.change(screen.getByRole("searchbox", { name: "Search for a person or a table" }), {
+      target: { value: "zzz" },
+    });
+    expect(screen.getByText("Nobody matches this search.")).toBeInTheDocument();
   });
 
   it("says seating is not yet published instead of showing an empty page", () => {

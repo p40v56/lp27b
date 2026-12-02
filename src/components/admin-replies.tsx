@@ -29,9 +29,14 @@ export function ReplyDashboard({
   const guests = activeGuests(data);
   const eventName = (id: string) => guestText(data.events.find((e) => e.id === id)?.name, "fr");
   const guestName = (id: string) => data.guests.find((g) => g.id === id)?.name ?? "";
+  // Only the moments that ask for a reply count; one no longer asked is not "missing".
+  const live = data.events.filter((e) => e.published);
   const groups = data.groups.map((g) => {
     const members = guests.filter((x) => x.group_id === g.id);
-    const eligible = data.eligibility.filter((e) => members.some((x) => x.id === e.guest_id));
+    const eligible = data.eligibility.filter(
+      (e) => members.some((x) => x.id === e.guest_id) && live.some((v) => v.id === e.event_id),
+    );
+    const note = data.groupMessages.find((m) => m.groupId === g.id)?.text ?? "";
     const responses = data.responses.filter((r) => r.group_id === g.id);
     const slots = data.slots.filter((s) => s.group_id === g.id);
     const open = missingReplies(eligible, responses, slots);
@@ -39,12 +44,12 @@ export function ReplyDashboard({
       (e) => `${guestName(e.guest_id)} (${eventName(e.event_id)})`,
     );
     if (open.openSlots) missing.push(`${open.openSlots} place(s) supplémentaire(s)`);
-    return { ...g, status: groupState(eligible, responses, slots), responses, missing };
+    return { ...g, status: groupState(eligible, responses, slots), responses, missing, note };
   });
   const shown = groups.filter((g) => filter === "all" || g.status === filter);
   const toChase = shown.filter((g) => g.status !== "complete");
 
-  const events = data.events.map((event) => {
+  const events = live.map((event) => {
     const invited = data.eligibility.filter(
       (e) => e.event_id === event.id && guests.some((g) => g.id === e.guest_id),
     );
@@ -160,6 +165,12 @@ export function ReplyDashboard({
               </li>
             ))}
           </ul>
+          {g.note && (
+            <blockquote className="mt-3 border-l-2 border-stationery-gold pl-4 text-sm italic">
+              <span className="not-italic text-muted-foreground">Message aux mariés : </span>
+              {g.note}
+            </blockquote>
+          )}
           {!!g.missing.length && (
             <p className="mt-3 text-sm text-muted-foreground">Manque : {g.missing.join(", ")}</p>
           )}

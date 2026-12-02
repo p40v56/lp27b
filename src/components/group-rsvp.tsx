@@ -5,6 +5,7 @@ import { Plus, Check, UserRound, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Checkbox } from "@/components/ui/checkbox";
+import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Field, Choice } from "./wedding-fields";
 import { SongPicker } from "./guest-rsvp";
@@ -13,6 +14,7 @@ import { invitationDesignCopy } from "@/lib/invitation-design-copy";
 import { guestContactInput, availableCompanionSlots } from "@/lib/guest-contact-input";
 import { guestText } from "@/lib/wedding-rules";
 import {
+  saveGroupMessage,
   saveGuestContact,
   saveGuestResponse,
   savePlusOne,
@@ -57,6 +59,10 @@ export function GroupRsvp({ data, locale }: { data: InvitationData; locale: Wedd
   const copy = guestCopy[locale];
   const cache = useQueryClient();
   const save = useServerFn(savePlusOne);
+  const saveNote = useServerFn(saveGroupMessage);
+  // The group's optional note to the couple, saved with the same button as the replies.
+  const [note, setNote] = useState(data.groupMessage);
+  const [savedNote, setSavedNote] = useState(data.groupMessage);
   const people = useRef(new Map<string, PersonHandle>());
   const [adding, setAdding] = useState(false);
   const [name, setName] = useState("");
@@ -88,6 +94,15 @@ export function GroupRsvp({ data, locale }: { data: InvitationData; locale: Wedd
         outcomes.push(outcome);
         // A clash needs this person's decision before anything else is sent.
         if (outcome === "conflict") break;
+      }
+      if (!outcomes.includes("conflict") && note.trim() !== savedNote.trim()) {
+        try {
+          await saveNote({ data: { groupId: data.group.id, text: note.trim() } });
+          setSavedNote(note.trim());
+          outcomes.push("saved");
+        } catch {
+          outcomes.push("error");
+        }
       }
     } finally {
       await cache.invalidateQueries({ queryKey: ["guest-invitation"] });
@@ -172,6 +187,17 @@ export function GroupRsvp({ data, locale }: { data: InvitationData; locale: Wedd
             />
           ))}
         </div>
+        <label className="guest-note">
+          <span className="font-display text-xl">{copy.groupMessage}</span>
+          <Textarea
+            value={note}
+            onChange={(e) => setNote(e.target.value)}
+            placeholder={copy.groupMessageHint}
+            maxLength={1000}
+            rows={3}
+            disabled={!open}
+          />
+        </label>
         <div className="guest-save">
           <Button disabled={busy || !open} className="h-12 px-8">
             {busy ? copy.pending : copy.save}
@@ -284,6 +310,8 @@ function PersonReply({
     Object.fromEntries(events.map((e) => [e.id, reply(e.id)?.dietary ?? ""])),
   );
   const attending = events.filter((e) => answers[e.id] === true);
+  // A moment can ask for a reply without a dish (the ceremony, for instance).
+  const withMeal = events.filter((e) => !data.noMealEvents.includes(e.id));
   const open = data.settings.rsvpOpen;
   const mealOptions = data.settings.mealOptions;
   const conflictEvent = conflict ? events.find((e) => e.id === conflict.eventId) : undefined;
@@ -459,7 +487,7 @@ function PersonReply({
           />
         </div>
         <div className="space-y-2">
-          {events.map((e) => {
+          {withMeal.map((e) => {
             // The dish belongs to the row; it opens once the person is marked as coming.
             const coming = answers[e.id] === true;
             const label =
@@ -498,18 +526,22 @@ function PersonReply({
       )}
       {attending.length > 0 && (
         <div className="mt-5 space-y-5">
-          {attending.map((e) => (
-            <Input
-              key={e.id}
-              aria-label={`${copy.dietary} — ${guest.name}`}
-              placeholder={
-                events.length > 1 ? `${copy.dietary} — ${guestText(e.name, locale)}` : copy.dietary
-              }
-              value={dietary[e.id] ?? ""}
-              onChange={(v) => setDietary((a) => ({ ...a, [e.id]: v.target.value }))}
-              maxLength={1000}
-            />
-          ))}
+          {attending
+            .filter((e) => withMeal.includes(e))
+            .map((e) => (
+              <Input
+                key={e.id}
+                aria-label={`${copy.dietary} — ${guest.name}`}
+                placeholder={
+                  events.length > 1
+                    ? `${copy.dietary} — ${guestText(e.name, locale)}`
+                    : copy.dietary
+                }
+                value={dietary[e.id] ?? ""}
+                onChange={(v) => setDietary((a) => ({ ...a, [e.id]: v.target.value }))}
+                maxLength={1000}
+              />
+            ))}
           <SongPicker guestId={guest.id} data={data} locale={locale} />
         </div>
       )}

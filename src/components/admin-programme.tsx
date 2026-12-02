@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
-import { EyeOff, ImagePlus, Plus, RotateCcw, Save, Trash2 } from "lucide-react";
+import { EyeOff, ImagePlus, MailQuestion, Plus, RotateCcw, Save, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -9,7 +9,7 @@ import { RichTextEditor } from "./rich-text";
 import { ProgrammeTimeline } from "./programme-timeline";
 import { guestText } from "@/lib/wedding-rules";
 import { guestCopy } from "@/lib/guest-copy";
-import { readSettings } from "@/lib/wedding-settings";
+import { dateInZone, instantToZonedTime, readSettings } from "@/lib/wedding-settings";
 import {
   defaultProgramme,
   emptyMoment,
@@ -67,7 +67,34 @@ export function ProgrammeManager({
 }) {
   const settings = readSettings(data.settings);
   const saved = useMemo(() => readProgramme(data.settings), [data.settings]);
-  const [moments, setMoments] = useState<ProgrammeMoment[]>(saved);
+  // A reply event created before the programme existed still asks guests for an answer.
+  // It joins the list as a moment of its own, hidden from the timeline, so that nothing
+  // asked of guests is managed anywhere else.
+  const inherited = useMemo(
+    () =>
+      data.events
+        .filter((event) => event.published && !saved.some((m) => m.eventId === event.id))
+        .map((event): ProgrammeMoment => {
+          const zone = event.time_zone || settings.weddingTimeZone;
+          const local = instantToZonedTime(event.starts_at, zone);
+          return {
+            ...emptyMoment(`e-${event.id}`),
+            date: event.starts_at ? dateInZone(new Date(event.starts_at), zone) : "",
+            time: local.slice(11, 16),
+            title: Object.fromEntries(
+              languages
+                .map((l) => [l.value, guestText(event.name, l.value, "")])
+                .filter(([, text]) => text),
+            ),
+            address: guestText(event.venue, "fr") || guestText(event.venue, "en"),
+            published: false,
+            rsvp: true,
+            eventId: event.id,
+          };
+        }),
+    [data.events, saved, settings.weddingTimeZone],
+  );
+  const [moments, setMoments] = useState<ProgrammeMoment[]>(() => [...saved, ...inherited]);
   const [selected, setSelected] = useState(
     () => sortProgramme(saved, settings.weddingDate)[0]?.id ?? "",
   );
@@ -87,6 +114,7 @@ export function ProgrammeManager({
   const direction = locale === "ar" ? "rtl" : "ltr";
   const pictures = { ...data.programmeImages, ...uploaded };
   const pictureOf = (image: string) => pictures[image] ?? artUrl(image);
+  const asked = moments.filter((m) => m.rsvp).length;
   const untitled = moments.filter(
     (m) => !guestText(m.title, "fr") && !guestText(m.title, "en"),
   ).length;
@@ -145,8 +173,9 @@ export function ProgrammeManager({
     <section className="mb-16 max-w-5xl">
       <h2 className="font-display text-3xl">Le programme de la journée</h2>
       <p className="mt-3 max-w-3xl text-sm text-muted-foreground">
-        Ces moments s’affichent sur la frise illustrée des invités, classés par date et heure. Ils
-        sont informatifs : les invités ne répondent qu’aux événements avec réponse, plus bas.
+        Ces moments s’affichent sur la frise illustrée des invités, classés par date et heure.
+        Chacun peut aussi demander une réponse de présence : c’est ici que se règle ce à quoi les
+        invités répondent.
       </p>
 
       <div className="mt-8 grid gap-10 lg:grid-cols-[minmax(0,300px)_minmax(0,1fr)]">
@@ -178,6 +207,9 @@ export function ProgrammeManager({
                         "Heure à préciser"}
                     </span>
                   </span>
+                  {m.rsvp && (
+                    <MailQuestion className="size-4 text-primary" aria-label="Réponse demandée" />
+                  )}
                   {!m.published && (
                     <EyeOff className="size-4 text-muted-foreground" aria-label="Masqué" />
                   )}
@@ -333,14 +365,39 @@ export function ProgrammeManager({
                 onChange={(e) => change({ address: e.target.value })}
               />
             </Field>
-            <div className="flex flex-wrap items-center justify-between gap-4">
+            <fieldset className="space-y-3 border-t pt-5">
+              <legend className="sr-only">Affichage et réponse</legend>
               <label className="flex items-center gap-3 text-sm">
                 <Checkbox
                   checked={moment.published}
                   onCheckedChange={(v) => change({ published: v === true })}
                 />
-                Afficher ce moment aux invités
+                Afficher ce moment sur la frise des invités
               </label>
+              <label className="flex items-center gap-3 text-sm">
+                <Checkbox
+                  checked={moment.rsvp}
+                  onCheckedChange={(v) => change({ rsvp: v === true })}
+                />
+                Demander une réponse aux invités pour ce moment (« je serai là » ou « je ne pourrai
+                pas venir »)
+              </label>
+              {moment.rsvp && (
+                <label className="ms-7 flex items-center gap-3 text-sm">
+                  <Checkbox
+                    checked={moment.meal}
+                    onCheckedChange={(v) => change({ meal: v === true })}
+                  />
+                  Avec le choix du plat et les besoins alimentaires
+                </label>
+              )}
+              <p className="text-xs text-muted-foreground">
+                {moment.rsvp
+                  ? "À l’enregistrement, la réponse est demandée à tous les invités. Pour en dispenser quelqu’un, décochez ce moment dans sa fiche (onglet Invités). Décocher la case plus tard masque la question sans effacer les réponses reçues."
+                  : "Pour une seule réponse globale au mariage, cochez cette case sur un seul moment."}
+              </p>
+            </fieldset>
+            <div className="flex justify-end">
               <Button type="button" variant="ghost" onClick={remove}>
                 <Trash2 />
                 Supprimer ce moment
@@ -358,6 +415,7 @@ export function ProgrammeManager({
         <Button
           type="button"
           disabled={busy || uploading || !dirty || untitled > 0}
+          title={dirty ? undefined : "Aucune modification à enregistrer"}
           onClick={() => void act({ kind: "programme", moments: toSave })}
         >
           <Save />
@@ -366,9 +424,11 @@ export function ProgrammeManager({
         <p role="status" className="text-sm text-muted-foreground">
           {untitled > 0
             ? "Chaque moment doit avoir un titre en français ou en anglais."
-            : dirty
-              ? "Modifications non enregistrées : les invités voient encore l’ancienne version."
-              : "Le programme affiché aux invités est à jour."}
+            : !asked
+              ? "Aucun moment ne demande de réponse : les invités ne voient ni les boutons de présence ni le choix du plat."
+              : dirty
+                ? "Modifications non enregistrées : les invités voient encore l’ancienne version."
+                : "Le programme affiché aux invités est à jour."}
         </p>
       </div>
 

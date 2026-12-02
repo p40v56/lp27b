@@ -4,7 +4,6 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Field, Choice } from "./wedding-fields";
-import { guestText } from "@/lib/wedding-rules";
 import {
   instantToZonedTime,
   mealCountLimit,
@@ -218,6 +217,8 @@ export function SettingsManager({
   );
 }
 
+<<<<<<< HEAD
+=======
 type EventRow = ManagementData["events"][number];
 function texts(value: unknown) {
   return Object.fromEntries(
@@ -356,3 +357,5 @@ function EventForm({
     </form>
   );
 }
+
+>>>>>>> 1880263a1618cbcf1ed8d5c7bb463499eab9a333

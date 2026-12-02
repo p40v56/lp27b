@@ -1,6 +1,6 @@
 // The programme of the day: the moments shown on the illustrated timeline.
-// They are information only. Guests answer to the events of the invitation,
-// not to these moments. The list lives in the private settings row, so it
+// A moment can also ask guests for a reply: it is then backed by a reply event,
+// kept in step each time the programme is saved. The list lives in the private settings row, so it
 // reaches a guest only after the invitation check.
 import type { WeddingLocale } from "./wedding-copy";
 import { validDate } from "./wedding-settings";
@@ -23,7 +23,14 @@ export type ProgrammeMoment = {
   image: string;
   /** Optional address, for a directions link. */
   address: string;
+  /** Shown on the guests' timeline. */
   published: boolean;
+  /** Guests are asked whether they will attend this moment. */
+  rsvp: boolean;
+  /** With the reply, guests choose their dish. */
+  meal: boolean;
+  /** The reply event behind this moment, once the programme was saved with a reply asked. */
+  eventId: string;
 };
 
 export const programmeLimit = 30;
@@ -37,9 +44,11 @@ const idPattern = /^[A-Za-z0-9-]{1,40}$/;
 const timePattern = /^([01]\d|2[0-3]):[0-5]\d$/;
 const artPattern = new RegExp(`^art:(${programmeArt.join("|")})$`);
 const filePattern = /^programme\/[0-9a-f-]{36}$/;
+const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export const validMomentId = (value: string) => idPattern.test(value);
 export const validMomentTime = (value: string) => value === "" || timePattern.test(value);
+export const validEventId = (value: string) => value === "" || uuidPattern.test(value);
 export const isProgrammeFile = (value: string) => filePattern.test(value);
 export const validMomentImage = (value: string) =>
   value === "" || artPattern.test(value) || isProgrammeFile(value);
@@ -65,6 +74,9 @@ export const defaultProgramme: ProgrammeMoment[] = [
     image: "art:church",
     address: "",
     published: true,
+    rsvp: false,
+    meal: true,
+    eventId: "",
   },
   {
     id: "cocktail",
@@ -72,7 +84,7 @@ export const defaultProgramme: ProgrammeMoment[] = [
     time: "18:30",
     title: { fr: "Cocktail", en: "Cocktail", ar: "كوكتيل", "ar-Latn": "Cocktail" },
     body: {
-      fr: "Levons nos coupes aux jeunes mariés !",
+      fr: "Levons nos coupes aux jeunes mariés\u00a0!",
       en: "Let’s raise our glasses to the newlyweds!",
       ar: "منرفع كاساتنا للعرسان!",
       "ar-Latn": "Mnerfa3 kesetna lal 3ersen!",
@@ -80,6 +92,9 @@ export const defaultProgramme: ProgrammeMoment[] = [
     image: "art:toast",
     address: "",
     published: true,
+    rsvp: false,
+    meal: true,
+    eventId: "",
   },
   {
     id: "diner",
@@ -100,6 +115,9 @@ export const defaultProgramme: ProgrammeMoment[] = [
     image: "art:chateau",
     address: "",
     published: true,
+    rsvp: false,
+    meal: true,
+    eventId: "",
   },
   {
     id: "tiramisu",
@@ -120,6 +138,9 @@ export const defaultProgramme: ProgrammeMoment[] = [
     image: "art:tiramisu",
     address: "",
     published: true,
+    rsvp: false,
+    meal: true,
+    eventId: "",
   },
   {
     id: "soiree",
@@ -132,7 +153,7 @@ export const defaultProgramme: ProgrammeMoment[] = [
       "ar-Latn": "Sahra w ra2s",
     },
     body: {
-      fr: "On se retrouve sur la piste !",
+      fr: "On se retrouve sur la piste\u00a0!",
       en: "See you on the dance floor!",
       ar: "منتلاقى عالبيست!",
       "ar-Latn": "Mnetle2a 3al piste!",
@@ -140,6 +161,9 @@ export const defaultProgramme: ProgrammeMoment[] = [
     image: "art:dance",
     address: "",
     published: true,
+    rsvp: false,
+    meal: true,
+    eventId: "",
   },
 ];
 
@@ -185,6 +209,9 @@ export function readProgramme(values: unknown): ProgrammeMoment[] {
       image: validMomentImage(image) ? image : "",
       address: read("address").trim().slice(0, momentAddressLimit),
       published: Reflect.get(raw, "published") !== false,
+      rsvp: Reflect.get(raw, "rsvp") === true,
+      meal: Reflect.get(raw, "meal") !== false,
+      eventId: uuidPattern.test(read("eventId")) ? read("eventId") : "",
     });
   }
   return moments;
@@ -217,5 +244,17 @@ export function formatMomentTime(time: string, locale: WeddingLocale) {
 
 /** A new, empty moment for the administrators' form. */
 export function emptyMoment(id: string): ProgrammeMoment {
-  return { id, date: "", time: "", title: {}, body: {}, image: "", address: "", published: true };
+  return {
+    id,
+    date: "",
+    time: "",
+    title: {},
+    body: {},
+    image: "",
+    address: "",
+    published: true,
+    rsvp: false,
+    meal: true,
+    eventId: "",
+  };
 }
