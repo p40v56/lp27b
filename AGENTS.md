@@ -34,3 +34,6 @@ use the editor.
 - Store invitation access and group membership in Cloud with RLS; update contacts are not identities and must never grant access.
 - Reserve two numbered administrator slots in the protected roles table; administrative policies also require MFA assurance level 2.
 - Keep guest copy in a browser-safe locale dictionary, including separate Arabic-script and Latin-script Lebanese variants, for consistent direction handling.
+- Use the public /admin portal for sign-in and MFA setup only; fetch management data through authenticated server functions whose role and AAL2 checks precede every private query.
+- Generate emailed access codes with hosted Auth and deliver through the connected email provider only after the sender is verified and access-email sending is explicitly enabled; never generate custom OTPs or expose them in responses.
+- Record administrative event and setting changes with database audit triggers; clients may only read the audit log.

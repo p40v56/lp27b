@@ -143,6 +143,37 @@ export type Database = {
         }
         Relationships: []
       }
+      wedding_audit_log: {
+        Row: {
+          actor_user_id: string | null
+          id: string
+          new_value: Json | null
+          old_value: Json | null
+          record_id: string
+          record_type: string
+          recorded_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          actor_user_id?: string | null
+          id?: string
+          new_value?: Json | null
+          old_value?: Json | null
+          record_id: string
+          record_type: string
+          recorded_at?: string
+        }
+        Update: {
+          actor_user_id?: string | null
+          id?: string
+          new_value?: Json | null
+          old_value?: Json | null
+          record_id?: string
+          record_type?: string
+          recorded_at?: string
+        }
+        Relationships: []
+      }
       wedding_events: {
         Row: {
           id: string

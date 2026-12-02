@@ -1,4 +1,6 @@
 # Wedding website roadmap
+- [ ] Create Philippe's administrator sign-in, mandatory second step, private management dashboard and service status page.
+- [ ] Prepare required email, storage and catalogue services; keep WhatsApp paused and all live sends off.
 - [x] Read brief and inspect the supplied postcard and references.
 - [x] Record revised hosting: build on Lovable; Hostinger deployment deferred.
 - [x] Record both Lebanese Arabic scripts, one initial event, editable RSVPs after deadline, optional songs, and either update channel.

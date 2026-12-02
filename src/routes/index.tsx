@@ -1,4 +1,4 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
@@ -59,6 +59,9 @@ function Index() {
         <span className="seal-line" />
         <span className="seal-ornament">❦</span>
         <span className="seal-line" />
+      </div>
+      <div className="absolute bottom-9 inset-x-0 flex justify-center">
+        <Button asChild variant="ghost" size="sm" className="text-xs text-muted-foreground"><Link to="/admin">Administration</Link></Button>
       </div>
     </main>
   );
