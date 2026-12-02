@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input";
 import { adminOverview } from "@/lib/admin.functions";
 import { readSettings } from "@/lib/wedding-settings";
 import { AdminWeddingSuite } from "@/components/admin-wedding-suite";
+import { ReplyStats } from "@/components/admin-stats";
 
 export function AdminDashboard({email}:{email:string}) {
   const fetchOverview = useServerFn(adminOverview);
@@ -35,9 +36,8 @@ export function AdminDashboard({email}:{email:string}) {
       {[{id:"overview",name:"Vue d’ensemble",icon:LayoutDashboard},{id:"groups",name:"Invités",icon:Users},{id:"replies",name:"Réponses",icon:ClipboardList},{id:"settings",name:"Réglages",icon:SlidersHorizontal},{id:"event",name:"Programme",icon:CalendarDays},{id:"messages",name:"Messages",icon:Mail},{id:"content",name:"Contenu",icon:PenLine},{id:"seating",name:"Placement",icon:Armchair},{id:"photos",name:"Souvenirs",icon:Images},{id:"exports",name:"Exports",icon:Download},{id:"services",name:"Services",icon:Settings2},{id:"audit",name:"Journal",icon:BookOpen}].map(item=><Button key={item.id} variant={tab===item.id?"secondary":"ghost"} aria-pressed={tab===item.id} className="min-h-11" onClick={()=>{setTab(item.id);setMessage("");}}><item.icon />{item.name}</Button>)}
     </nav>
     {tab === "overview" && <>
-      <div className="mb-12 grid grid-cols-2 gap-8 border-b pb-10 sm:grid-cols-4">
-        {[{label:"Invités",value:data.guests.length},{label:"Groupes",value:data.groups.length},{label:"Réponses demandées",value:data.events.filter(e=>e.published).length},{label:"Envois réels",value:0}].map(item=><div key={item.label}><p className="font-display text-5xl">{item.value}</p><p className="mt-2 text-sm text-muted-foreground">{item.label}</p></div>)}
-      </div>
+      <ReplyStats data={data} />
+      <p className="mb-12 border-b pb-8 text-sm text-muted-foreground">{data.groups.length} groupe(s) · {data.events.filter(e=>e.published).length} moment(s) demandant une réponse · <Button variant="link" className="h-auto p-0" onClick={()=>setTab("replies")}>Voir le détail des réponses →</Button></p>
       <div className="grid gap-12 md:grid-cols-2">
         <section><h2 className="font-display text-3xl">À préparer</h2><div className="mt-6 space-y-5">{noPublishedEvent && <p className="flex gap-3 text-sm leading-6"><Clock3 className="mt-1 size-4 shrink-0 text-destructive" /><span>Aucun moment du programme ne demande de réponse : les invités ne voient ni les boutons de présence ni le choix du plat. Cochez « Demander une réponse » sur un moment dans <Button variant="link" className="h-auto p-0" onClick={()=>setTab("event")}>Programme</Button>.</span></p>}{postcardMissing && <p className="flex gap-3 text-sm leading-6"><Clock3 className="mt-1 size-4 shrink-0 text-destructive" /><span>Renseigner vos prénoms, la date, le lieu et la date limite dans <Button variant="link" className="h-auto p-0" onClick={()=>setTab("settings")}>Réglages</Button> : sans eux, ces lignes n’apparaissent pas sur le faire-part.</span></p>}<p className="flex gap-3 text-sm leading-6"><Clock3 className="mt-1 size-4 shrink-0 text-stationery-gold" />Valider le domaine d’envoi des e-mails.</p><p className="flex gap-3 text-sm leading-6"><Clock3 className="mt-1 size-4 shrink-0 text-stationery-gold" />Ajouter le second compte administrateur.</p></div><Button variant="link" className="mt-5 px-0" onClick={()=>setTab("services")}>Voir les services →</Button></section>
         <section><h2 className="font-display text-3xl">Vos invitations</h2>{data.groups.map(group=><div key={group.id} className="mt-6 border-b pb-5"><p>{group.display_name}</p><p className="mt-2 text-sm text-muted-foreground">{data.guests.filter(g=>g.group_id===group.id).map(g=>g.name).join(" · ")}</p></div>)}<Button variant="link" className="mt-5 px-0" onClick={()=>setTab("groups")}>Voir les invités →</Button></section>

@@ -54,6 +54,50 @@ export function missingReplies(
   return { unanswered, openSlots: slots.filter((s) => s.state === "unanswered").length };
 }
 
+/**
+ * The headline figures, counted in people rather than groups. Everyone invited
+ * counts: each named guest, and each additional place granted to a group
+ * whether or not a name was given for it. A person has replied once they
+ * answered a moment that asks for a reply, or once their additional place was
+ * declined. With several moments asked, someone coming to at least one is
+ * confirmed; someone who said no to all those they answered is declining.
+ */
+export function replyStats(input: {
+  guests: { id: string; is_plus_one: boolean }[];
+  slots: { state: string; guest_id: string | null }[];
+  responses: { guest_id: string; event_id: string; attending: boolean | null }[];
+  events: { id: string; published: boolean }[];
+}) {
+  const asked = new Set(input.events.filter((e) => e.published).map((e) => e.id));
+  const answerOf = (guestId: string) => {
+    const answers = input.responses.filter(
+      (r) => r.guest_id === guestId && asked.has(r.event_id) && r.attending !== null,
+    );
+    if (!answers.length) return "pending";
+    return answers.some((r) => r.attending) ? "confirmed" : "declined";
+  };
+  const people = [
+    ...input.guests.filter((g) => !g.is_plus_one).map((g) => answerOf(g.id)),
+    ...input.slots.map((slot) =>
+      slot.state === "declined"
+        ? "declined"
+        : slot.state === "registered" && slot.guest_id
+          ? answerOf(slot.guest_id)
+          : "pending",
+    ),
+  ];
+  const confirmed = people.filter((p) => p === "confirmed").length;
+  const declined = people.filter((p) => p === "declined").length;
+  return {
+    invited: people.length,
+    received: confirmed + declined,
+    pending: people.length - confirmed - declined,
+    confirmed,
+    declined,
+    asked: asked.size,
+  };
+}
+
 /** Keeps a table, with the places around it, inside the edges of the plan. */
 export function insidePlan(x: number, y: number) {
   return {

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { PrivateInvitation } from "@/components/guest-invitation";
@@ -62,12 +62,9 @@ const invitation = {
   tables: [],
   seats: [],
   photos: [],
-<<<<<<< HEAD
   programme: [],
   groupMessage: "",
   noMealEvents: [],
-=======
->>>>>>> 1880263a1618cbcf1ed8d5c7bb463499eab9a333
   settings: {
     seatingPublished: false,
     seatingDate: "",
@@ -135,6 +132,80 @@ describe("Private invitation card", () => {
         data: { kind: "language", groupId: group, locale: "en" },
       }),
     );
+  });
+});
+
+describe("Guest space, one page per section", () => {
+  const programme = [
+    {
+      id: "ceremonie",
+      date: "2030-06-24",
+      time: "16:30",
+      title: { fr: "Un grand OUI" },
+      body: { fr: "Rendez-vous à l’église." },
+      image: "art:church",
+      imageUrl: "",
+      address: "",
+    },
+  ];
+  const space = { ...invitation, programme } as unknown as InvitationData;
+  const menu = () => screen.getByRole("navigation", { name: "Votre invitation" });
+  const link = (name: string) => within(menu()).getByRole("link", { name });
+
+  afterEach(() => {
+    window.location.hash = "";
+  });
+
+  it("opens on the reply alone, with the menu to the other pages", () => {
+    const { container } = page(<PrivateInvitation data={space} view="space" />);
+    expect(link("Votre réponse")).toHaveAttribute("aria-current", "page");
+    expect(screen.getByText("Qui sera de la fête ?")).toBeVisible();
+    expect(screen.queryByRole("heading", { name: "Le programme" })).toBeNull();
+    expect(container.querySelector("#seating")).toBeNull();
+    expect(container.querySelector("#photos")).toBeNull();
+    expect(container.querySelector("#playlist")).toBeNull();
+  });
+
+  it("shows one section at a time when the menu is used", async () => {
+    const { container } = page(<PrivateInvitation data={space} view="space" />);
+    fireEvent.click(link("Le programme"));
+    await waitFor(() => expect(link("Le programme")).toHaveAttribute("aria-current", "page"));
+    expect(window.location.hash).toBe("#itinerary");
+    expect(screen.getByRole("heading", { level: 2, name: "Le programme" })).toBeInTheDocument();
+    expect(screen.getByText("Un grand OUI")).toBeInTheDocument();
+    expect(screen.getByText("Qui sera de la fête ?")).not.toBeVisible();
+    expect(container.querySelector("#seating")).toBeNull();
+
+    fireEvent.click(link("Trouver ma table"));
+    await waitFor(() => expect(container.querySelector("#seating")).not.toBeNull());
+    expect(screen.queryByRole("heading", { name: "Le programme" })).toBeNull();
+  });
+
+  it("opens the page named in the address, as the table QR code does", async () => {
+    window.location.hash = "seating";
+    const { container } = page(<PrivateInvitation data={space} view="space" />);
+    await waitFor(() => expect(container.querySelector("#seating")).not.toBeNull());
+    expect(link("Trouver ma table")).toHaveAttribute("aria-current", "page");
+    expect(screen.getByText("Qui sera de la fête ?")).not.toBeVisible();
+  });
+
+  it("opens on the table plan on the wedding day", () => {
+    const day = {
+      ...space,
+      settings: { ...space.settings, weddingDay: true },
+    } as unknown as InvitationData;
+    const { container } = page(<PrivateInvitation data={day} view="space" />);
+    expect(container.querySelector("#seating")).not.toBeNull();
+    expect(link("Trouver ma table")).toHaveAttribute("aria-current", "page");
+  });
+
+  it("titles the programme like the other sections, without the large red heading", async () => {
+    window.location.hash = "itinerary";
+    page(<PrivateInvitation data={space} view="space" />);
+    const title = await screen.findByRole("heading", { level: 2, name: "Le programme" });
+    expect(title).toHaveClass("font-display", "text-4xl");
+    expect(title.closest(".programme-frise")).toBeNull();
+    expect(screen.getByText("24 juin 2030")).toHaveClass("text-muted-foreground");
   });
 });
 

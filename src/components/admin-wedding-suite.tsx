@@ -13,12 +13,8 @@ import { InvitationPage } from './guest-invitation';
 import { AddInvitation, InvitationLink } from './admin-invitation-create';
 import { MessageManager } from './admin-messages';
 import { ReplyDashboard, AuditLog } from './admin-replies';
-<<<<<<< HEAD
 import { SettingsManager } from './admin-settings';
 import { ProgrammeManager } from './admin-programme';
-=======
-import { SettingsManager, EventManager } from './admin-settings';
->>>>>>> 1880263a1618cbcf1ed8d5c7bb463499eab9a333
 import { SeatingManager } from './admin-seating';
 import { weddingManagement,manageWedding,type ManagementData,type ManageInput } from '@/lib/wedding.functions';
 import { guestText,downloadText } from '@/lib/wedding-rules';
@@ -36,11 +32,7 @@ export function AdminWeddingSuite({tab}:{tab:string}) {
  {message&&<p role="status" className="mb-6 border-l-2 border-stationery-gold pl-4 text-sm">{message}</p>}
  {tab==='groups'&&<GroupManager data={data} act={act} run={input=>save({data:input})} busy={busy} preview={setPreview}/>}
  {tab==='settings'&&<SettingsManager data={data} act={act} busy={busy}/>}
-<<<<<<< HEAD
  {tab==='event'&&<ProgrammeManager data={data} act={act} busy={busy}/>}
-=======
- {tab==='event'&&<EventManager data={data} act={act} busy={busy}/>}
->>>>>>> 1880263a1618cbcf1ed8d5c7bb463499eab9a333
  {tab==='audit'&&<AuditLog data={data}/>}
  {tab==='replies'&&<ReplyDashboard data={data} preview={setPreview}/>}
  {tab==='content'&&<ContentManager data={data} act={act} busy={busy}/>}

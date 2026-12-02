@@ -1,7 +1,14 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { SeatingManager } from "@/components/admin-seating";
-import { freeTableSpot, insidePlan, readSeatPositions, seatLayout } from "@/lib/wedding-rules";
+import {
+  freeTableSpot,
+  insidePlan,
+  readSeatPositions,
+  replyStats,
+  seatLayout,
+} from "@/lib/wedding-rules";
+import { ReplyStats } from "@/components/admin-stats";
 import type { ManagementData } from "@/lib/wedding.functions";
 
 vi.stubGlobal(
@@ -187,5 +194,87 @@ describe("Seating for the administrators", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: "Supprimer la table" }));
     expect(act).toHaveBeenLastCalledWith({ kind: "deleteTable", id: "t2" });
+  });
+});
+
+describe("Headline figures, counted in people", () => {
+  const wedding = "wedding";
+  const guest = (id: string, plusOne = false) => ({ id, is_plus_one: plusOne });
+  const reply = (guestId: string, attending: boolean | null, event = wedding) => ({
+    guest_id: guestId,
+    event_id: event,
+    attending,
+  });
+  const events = [
+    { id: wedding, published: true },
+    { id: "old", published: false },
+  ];
+
+  it("counts two replies when a group of three answered for two", () => {
+    const stats = replyStats({
+      guests: [guest("a"), guest("b"), guest("c")],
+      slots: [],
+      responses: [reply("a", true), reply("b", false)],
+      events,
+    });
+    expect(stats).toMatchObject({
+      invited: 3,
+      received: 2,
+      pending: 1,
+      confirmed: 1,
+      declined: 1,
+    });
+  });
+
+  it("counts every additional place granted, named or not", () => {
+    const stats = replyStats({
+      // "p" is the companion registered on the first additional place.
+      guests: [guest("a"), guest("p", true)],
+      slots: [
+        { state: "registered", guest_id: "p" },
+        { state: "declined", guest_id: null },
+        { state: "unanswered", guest_id: null },
+      ],
+      responses: [reply("a", true), reply("p", true)],
+      events,
+    });
+    expect(stats).toMatchObject({
+      invited: 4,
+      received: 3,
+      pending: 1,
+      confirmed: 2,
+      declined: 1,
+    });
+  });
+
+  it("ignores answers to a moment that no longer asks for a reply", () => {
+    const stats = replyStats({
+      guests: [guest("a"), guest("b")],
+      slots: [],
+      responses: [reply("a", true, "old"), reply("b", null)],
+      events,
+    });
+    expect(stats).toMatchObject({ invited: 2, received: 0, pending: 2, confirmed: 0 });
+  });
+
+  it("shows the five figures, confirmed and declining first", () => {
+    render(
+      <ReplyStats
+        data={{
+          guests: [guest("a"), guest("b"), guest("c"), guest("d")],
+          slots: [{ state: "unanswered", guest_id: null }],
+          responses: [reply("a", true), reply("b", true), reply("c", false)],
+          events,
+        }}
+      />,
+    );
+    const figures = within(screen.getByRole("region", { name: "Chiffres clés" }));
+    const value = (label: string) =>
+      figures.getByText(label).parentElement?.querySelector(".reply-stat-value")?.textContent;
+    expect(value("Invités confirmés")).toBe("2");
+    expect(value("Invités déclinant")).toBe("1");
+    expect(value("Invitations envoyées")).toBe("5");
+    expect(value("Réponses reçues")).toBe("3");
+    expect(value("Réponses en attente")).toBe("2");
   });
 });

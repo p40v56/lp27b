@@ -16,7 +16,7 @@ export const adminOverview = createServerFn({ method: "POST" })
   .handler(async ({ context }) => {
     const { data: allowed, error: roleError } = await context.supabase.rpc("wedding_is_admin");
     if (roleError || !allowed) throw new Error("Une seconde vérification est nécessaire.");
-    const [groups, guests, events, settings, roles, audit] = await Promise.all([
+    const [groups, guests, events, settings, roles, audit, responses, slots] = await Promise.all([
       context.supabase.from("invitation_groups").select("*"),
       context.supabase.from("wedding_guests").select("*"),
       context.supabase.from("wedding_events").select("*"),
@@ -24,9 +24,12 @@ export const adminOverview = createServerFn({ method: "POST" })
       // Only the current role is readable without using the privileged client.
       context.supabase.from("user_roles").select("admin_slot,role").eq("user_id", context.userId),
       context.supabase.from("wedding_audit_log").select("record_type,recorded_at,actor_user_id").order("recorded_at", { ascending: false }).limit(10),
+      // For the headline figures: who answered, and the additional places granted.
+      context.supabase.from("wedding_responses").select("guest_id,event_id,attending"),
+      context.supabase.from("wedding_plus_ones").select("state,guest_id"),
     ]);
-    for (const result of [groups, guests, events, settings, roles, audit]) if (result.error) throw new Error(result.error.message);
-    return { groups: groups.data ?? [], guests: guests.data ?? [], events: events.data ?? [], settings: settings.data?.values ?? {}, roles: roles.data ?? [], audit: audit.data ?? [], services: {
+    for (const result of [groups, guests, events, settings, roles, audit, responses, slots]) if (result.error) throw new Error(result.error.message);
+    return { groups: groups.data ?? [], guests: guests.data ?? [], events: events.data ?? [], settings: settings.data?.values ?? {}, roles: roles.data ?? [], audit: audit.data ?? [], responses: responses.data ?? [], slots: slots.data ?? [], services: {
       resendConnected: Boolean(process.env['RESEND_API_KEY'] && process.env['LOVABLE_API_KEY']),
       spotifyConnected: Boolean(process.env['SPOTIFY_CLIENT_ID'] && process.env['SPOTIFY_CLIENT_SECRET']),
     } };

@@ -32,6 +32,7 @@
 @theme inline {
   --font-display: "Cormorant Garamond", Georgia, serif;
   --font-sans: "Source Sans 3", Arial, sans-serif;
+  --font-condensed: "Oswald", "Arial Narrow", "Source Sans 3", Arial, sans-serif;
   --color-stationery-gold: var(--stationery-gold);
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
@@ -266,6 +267,9 @@
 .space-links { display: flex; flex-wrap: wrap; gap: 6px 22px; font-family: var(--font-display); font-size: 18px; }
 .space-links a { padding-block: 8px; text-decoration: none; }
 .space-links a:hover, .space-links a:focus-visible { color: var(--stationery-gold); text-decoration: underline; text-underline-offset: 6px; }
+.space-links a[aria-current="page"] { font-weight: 600; text-decoration: underline; text-decoration-color: var(--stationery-gold); text-decoration-thickness: 2px; text-underline-offset: 8px; }
+.space-pages { min-height: 320px; }
+.space-pages > .wedding-section, .space-pages > div > .wedding-section:last-child { border-bottom: 0; }
 .space-end { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 28px; padding-top: 28px; border-top: 1px solid var(--stationery-gold); }
 @media (max-width: 640px) {
   .invitation-shell { gap: 16px; padding: 22px 10px 40px; }
@@ -275,16 +279,14 @@
   .guest-save { padding-inline: 10px; }
 }
 
-<<<<<<< HEAD
 /* The programme: an illustrated timeline, a line down the middle and moments on alternating sides. */
-/* Half the width of the card: every size below follows the programme's own width, so the whole timeline is half as large. */
-.programme { --programme-ink: #98240e; max-width: 520px; margin-inline: auto; padding-block: 4px 8px; container-type: inline-size; }
+.programme { --programme-ink: #98240e; }
+/* Half the width of the card: every size below follows the timeline's own width, so the whole of it is half as large. */
+.programme-frise { max-width: 520px; margin-inline: auto; container-type: inline-size; }
 /* Sizes follow the width of the programme itself, so it reads the same in the card, in a dialog and in the preview. */
-.programme > * { --programme-gap: clamp(12px, 3vw, 30px); --programme-gap: clamp(12px, 5.6cqi, 30px); --programme-dot: 9px; }
+.programme-frise > * { --programme-gap: clamp(12px, 3vw, 30px); --programme-gap: clamp(12px, 5.6cqi, 30px); --programme-dot: 9px; }
 .dark .programme { --programme-ink: #e0694f; }
-.programme-head { margin-bottom: clamp(14px, 3vw, 24px); }
-.programme-title { font-family: var(--font-display); font-size: clamp(34px, 5vw, 50px); font-size: clamp(34px, 9.8cqi, 50px); font-weight: 700; line-height: .95; letter-spacing: -.02em; color: var(--programme-ink); text-wrap: balance; }
-.programme-date { margin-top: 2px; font-family: var(--font-display); font-size: clamp(19px, 2.4vw, 24px); font-size: clamp(19px, 4.6cqi, 24px); font-weight: 600; line-height: 1.15; color: var(--programme-ink); }
+.programme-head { margin-bottom: 32px; }
 .programme-line { --programme-progress: 1; position: relative; margin: 0; padding: 0 0 clamp(18px, 3vw, 34px); list-style: none; }
 .programme-line::before, .programme-line::after { content: ""; position: absolute; top: var(--programme-start, 0px); bottom: 0; left: 50%; width: 2px; margin-left: -1px; border-radius: 2px; }
 .programme-line::before { background: color-mix(in oklch, var(--programme-ink) 16%, transparent); }
@@ -320,7 +322,6 @@
 .programme[data-animate="on"] .programme-head .programme-date,
 .programme[data-animate="on"] .programme-text > *,
 .programme[data-animate="on"] .programme-day { opacity: 0; transform: translateY(14px); transition: opacity .8s ease, transform .9s cubic-bezier(.2, .8, .2, 1); }
-.programme[data-animate="on"] .programme-head .programme-title { letter-spacing: .04em; transition: opacity .9s ease, transform 1s cubic-bezier(.2, .8, .2, 1), letter-spacing 1.4s cubic-bezier(.2, .8, .2, 1); }
 .programme[data-animate="on"] .programme-head .programme-date { transition-delay: .25s; }
 .programme[data-animate="on"] .programme-text > :nth-child(1) { transition-delay: .12s; }
 .programme[data-animate="on"] .programme-text > :nth-child(2) { transition-delay: .24s; }
@@ -332,7 +333,6 @@
 .programme[data-animate="on"] [data-shown="true"] .programme-date,
 .programme[data-animate="on"] [data-shown="true"] .programme-text > *,
 .programme[data-animate="on"] [data-shown="true"] .programme-day { opacity: 1; transform: none; }
-.programme[data-animate="on"] [data-shown="true"] .programme-title { letter-spacing: -.02em; }
 .programme[data-animate="on"] [data-shown="true"] .programme-text > :first-child::before { transform: scale(1); animation: programme-pulse 1.6s ease-out .5s 1; }
 .programme[data-animate="on"] [data-shown="true"] .programme-art img { opacity: 1; transform: none; animation: programme-float 7s ease-in-out calc(1.5s + var(--programme-order, 0) * .7s) infinite; }
 @keyframes programme-pulse { 0% { box-shadow: 0 0 0 3px var(--invitation-paper), 0 0 0 3px color-mix(in oklch, var(--programme-ink) 55%, transparent); } 100% { box-shadow: 0 0 0 3px var(--invitation-paper), 0 0 0 14px transparent; } }
@@ -393,5 +393,20 @@
 .floor-detail { margin-top: 16px; padding: 20px 24px; border: 1px solid var(--stationery-gold); background: var(--invitation-paper); }
 @media (prefers-reduced-motion: reduce) { .floor-seat { transition: none; animation: none !important; } }
 
-=======
->>>>>>> 1880263a1618cbcf1ed8d5c7bb463499eab9a333
+/* The administrators' headline figures. */
+.reply-stats { margin-bottom: 28px; }
+.reply-stats-main { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.reply-stats-rest { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-top: 16px; }
+.reply-stat { padding: 18px 20px; border: 1px solid var(--border); border-radius: 6px; background: var(--card); }
+.reply-stat-value { font-family: var(--font-display); font-size: 40px; font-weight: 600; line-height: 1; }
+.reply-stat-label { margin-top: 8px; font-size: 15px; font-weight: 600; }
+.reply-stat-note { margin-top: 2px; font-size: 12px; color: var(--muted-foreground); }
+.reply-stats-main .reply-stat { padding: 24px 26px; border-width: 2px; }
+.reply-stats-main .reply-stat-value { font-size: 68px; }
+.reply-stats-main .reply-stat-label { font-size: 18px; }
+.reply-stat[data-kind="confirmed"] { border-color: var(--primary); background: color-mix(in oklch, var(--primary) 8%, var(--card)); }
+.reply-stat[data-kind="confirmed"] .reply-stat-value { color: var(--primary); }
+.reply-stat[data-kind="declined"] { border-color: #98240e; background: color-mix(in oklch, #98240e 6%, var(--card)); }
+.reply-stat[data-kind="declined"] .reply-stat-value { color: #98240e; }
+.reply-stats-warning { margin-top: 12px; padding-inline-start: 14px; border-inline-start: 2px solid var(--stationery-gold); font-size: 13px; color: var(--muted-foreground); }
+@media (max-width: 640px) { .reply-stats-rest { grid-template-columns: 1fr; } .reply-stats-main .reply-stat-value { font-size: 52px; } .reply-stats-main .reply-stat { padding: 18px; } }

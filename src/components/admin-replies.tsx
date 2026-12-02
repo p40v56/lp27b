@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Choice } from "./wedding-fields";
 import { MessageManager } from "./admin-messages";
+import { ReplyStats } from "./admin-stats";
 import { groupState, guestText, missingReplies } from "@/lib/wedding-rules";
 import type { ManagementData } from "@/lib/wedding.functions";
 
@@ -110,6 +111,8 @@ export function ReplyDashboard({
           </Button>
         </div>
       </div>
+      <ReplyStats data={data} />
+      <h3 className="mb-4 font-display text-2xl">Par groupe</h3>
       <div className="mb-8 grid grid-cols-3 gap-4 border-b pb-7">
         {Object.entries(stateLabels).map(([key, label]) => (
           <div key={key}>

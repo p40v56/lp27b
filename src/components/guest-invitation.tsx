@@ -1,8 +1,8 @@
-import { useState, useEffect, type FormEvent, type ReactNode } from "react";
+import { Fragment, useState, useEffect, useRef, type FormEvent, type ReactNode } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { ArrowLeft, ArrowRight, CalendarPlus, LogOut, Navigation } from "lucide-react";
+import { ArrowLeft, CalendarPlus, LogOut, Navigation } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { guestInvitation, updateGuestDetails, type InvitationData } from "@/lib/wedding.functions";
@@ -17,17 +17,8 @@ import { PrivatePostcard } from "./private-postcard";
 import { invitationDesignCopy } from "@/lib/invitation-design-copy";
 import { Seating, Memories, type SeatingData } from "./guest-extras";
 import { LanguageChoice } from "./language-choice";
+import { ProgrammeTimeline } from "./programme-timeline";
 import garden from "@/assets/public-garden.asset.json";
-
-function scrollToSection(id: string) {
-  requestAnimationFrame(() =>
-    document.getElementById(id)?.scrollIntoView({
-      behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches
-        ? "instant"
-        : "smooth",
-    }),
-  );
-}
 
 export type InvitationView = "card" | "space";
 
@@ -189,16 +180,55 @@ export function PrivateInvitation({
   const text = (v: unknown) => guestText(v, locale, data.settings.defaultLanguage);
   const currentSection = section ? data.sections.find((s) => s.slug === section) : null;
 
+  // The guest space is a set of pages, one per section, reached from its menu.
+  // Each page has its own address (/reponse#seating), so links and the back button work.
+  const extraSections = data.sections.filter(
+    (s) => !["welcome", "travel", "privacy"].includes(s.slug),
+  );
+  const menu: [string, string][] = [
+    ["replies", copy.replies],
+    ["itinerary", copy.itinerary],
+    ["playlist", copy.playlist],
+    ...extraSections.map((s): [string, string] => [`section-${s.slug}`, text(s.title)]),
+    ["seating", copy.table],
+    ["photos", copy.photos],
+  ];
+  const pageIds = menu.map(([id]) => id).join("|");
+  // On the wedding day the guest space opens on the table plan.
+  const home = weddingDay ? "seating" : "replies";
+  const [page, setPage] = useState(home);
+  const top = useRef<HTMLDivElement>(null);
+
   useEffect(() => {
     if (preview || section || current !== "space") return;
-    const target = window.location.hash.slice(1);
-    if (target) scrollToSection(target);
-  }, [preview, section, current]);
+    const read = () => {
+      const target = decodeURIComponent(window.location.hash.slice(1));
+      setPage(pageIds.split("|").includes(target) ? target : home);
+    };
+    read();
+    window.addEventListener("hashchange", read);
+    return () => window.removeEventListener("hashchange", read);
+  }, [preview, section, current, pageIds, home]);
 
+  function openPage(id: string) {
+    // In the administrators' preview the address is left alone.
+    if (preview || window.location.hash.slice(1) === id) setPage(id);
+    else window.location.hash = id;
+    requestAnimationFrame(() => {
+      const bar = top.current;
+      if (typeof bar?.scrollIntoView !== "function") return;
+      bar.scrollIntoView({
+        behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches
+          ? "instant"
+          : "smooth",
+        block: "start",
+      });
+    });
+  }
   function openSpace(target?: string) {
     if (preview) {
       setPreviewView("space");
-      if (target) scrollToSection(target);
+      setPage(target ?? home);
     } else void navigate({ to: "/reponse", ...(target ? { hash: target } : {}) });
   }
   function openCard() {
@@ -271,184 +301,175 @@ export function PrivateInvitation({
       </InvitationShell>
     );
 
-  const seating = <Seating data={data} locale={locale} />;
   return (
     <InvitationShell locale={locale} onLocale={changeLocale} wide preview={preview}>
-      <div className="space-top">
+      <div className="space-top" ref={top}>
         <Button variant="link" className="space-back" onClick={openCard}>
           <ArrowLeft className="size-4 rtl:rotate-180" />
           {design.back}
         </Button>
         <nav aria-label={copy.invitation} className="space-links">
-          {[
-            ["replies", copy.replies],
-            ["itinerary", copy.itinerary],
-            ["playlist", copy.playlist],
-            ["seating", copy.table],
-            ["photos", copy.photos],
-          ].map(([id, label]) => (
-            <a key={id} href={`#${id}`}>
+          {menu.map(([id, label]) => (
+            <a
+              key={id}
+              href={`#${id}`}
+              aria-current={page === id ? "page" : undefined}
+              onClick={(event) => {
+                event.preventDefault();
+                openPage(id);
+              }}
+            >
               {label}
             </a>
           ))}
+          {data.sections.some((s) => s.slug === "travel") && !preview && (
+            <Link to="/infos">{copy.travel}</Link>
+          )}
         </nav>
       </div>
-      {weddingDay && seating}
-      <GroupRsvp data={data} locale={locale} />
-      {savedReplies.length > 0 && (
-        <section className="wedding-section">
-          <h2 className="font-display text-3xl">{copy.confirmation}</h2>
-          <div className="my-6 divide-y">
-            {savedReplies.map((r) => (
-              <p key={r.id} className="py-3 text-sm">
-                {data.guests.find((g) => g.id === r.guest_id)?.name} ·{" "}
-                {text(data.events.find((e) => e.id === r.event_id)?.name)} ·{" "}
-                {r.attending ? copy.yes : copy.no}
-                {r.attending && r.meal ? ` · ${r.meal}` : ""}
-              </p>
-            ))}
-          </div>
-          {promised.length > 0 && (
-            <>
-              <h3 className="font-display text-xl">{copy.songsPromised}</h3>
-              <ul className="mb-6 mt-3 space-y-2 text-sm">
-                {promised.map((s) => (
-                  <li key={s.id}>
-                    {data.guests.find((g) => g.id === s.guest_id)?.name} — {s.title}
-                    {s.artist ? ` · ${s.artist}` : ""}
-                  </li>
-                ))}
-              </ul>
-            </>
-          )}
-          <p className="text-sm text-muted-foreground">{copy.notice}</p>
-          <p className="mt-3 break-all text-sm" dir="ltr">
-            {data.contacts.map((c) => c.destination).join(" · ")}
-          </p>
-          {!preview && (
-            <form onSubmit={createPassword} className="mt-8 flex max-w-xl flex-wrap gap-3">
-              <Input
-                aria-label={copy.password}
-                placeholder={copy.password}
-                type="password"
-                autoComplete="new-password"
-                minLength={12}
-                required
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                className="min-w-48 flex-1"
-              />
-              <Button variant="outline">{copy.passwordSave}</Button>
-              {passwordMessage && (
-                <p role="status" className="w-full text-sm">
-                  {passwordMessage}
-                </p>
-              )}
-            </form>
-          )}
-        </section>
-      )}
-      <section id="itinerary" className="wedding-section scroll-mt-24">
-        <p className="wedding-eyebrow">❦</p>
-        <h2 className="font-display text-4xl">{copy.itinerary}</h2>
-        <div className="mt-8 divide-y">
-          {data.events.map((e) => {
-            const directions = mapsUrl(text(e.venue));
-            return (
-              <article key={e.id} className="grid gap-4 py-6 sm:grid-cols-[140px_1fr_auto]">
-                <time className="font-display text-2xl">
-                  {e.starts_at
-                    ? new Date(e.starts_at).toLocaleString(
-                        locale === "ar-Latn" ? "ar-LB" : locale,
-                        {
-                          timeZone: e.time_zone ?? "UTC",
-                          month: "short",
-                          day: "numeric",
-                          hour: "2-digit",
-                          minute: "2-digit",
-                        },
-                      )
-                    : "—"}
-                </time>
-                <div>
-                  <h3 className="font-display text-3xl">{text(e.name)}</h3>
-                  <p className="mt-2 text-sm text-muted-foreground">{text(e.venue)}</p>
-                  <p className="mt-2 text-sm">
-                    {activeGuests
-                      .filter((g) =>
-                        data.eligibility.some((x) => x.guest_id === g.id && x.event_id === e.id),
-                      )
-                      .map((g) => g.name)
-                      .join(" · ")}
+      <div className="space-pages">
+        {/* The reply stays in place while other pages are read, so nothing typed is lost. */}
+        <div hidden={page !== "replies"}>
+          <GroupRsvp data={data} locale={locale} />
+          {savedReplies.length > 0 && (
+            <section className="wedding-section">
+              <h2 className="font-display text-3xl">{copy.confirmation}</h2>
+              <div className="my-6 divide-y">
+                {savedReplies.map((r) => (
+                  <p key={r.id} className="py-3 text-sm">
+                    {data.guests.find((g) => g.id === r.guest_id)?.name} ·{" "}
+                    {text(data.events.find((e) => e.id === r.event_id)?.name)} ·{" "}
+                    {r.attending ? copy.yes : copy.no}
+                    {r.attending && r.meal ? ` · ${r.meal}` : ""}
                   </p>
-                </div>
-                <div className="flex gap-1">
-                  {directions && (
-                    <Button variant="ghost" size="icon" asChild>
-                      <a
-                        href={directions}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        aria-label={`${copy.directions} — ${text(e.name)}`}
-                        title={copy.directions}
-                      >
-                        <Navigation />
-                      </a>
-                    </Button>
+                ))}
+              </div>
+              {promised.length > 0 && (
+                <>
+                  <h3 className="font-display text-xl">{copy.songsPromised}</h3>
+                  <ul className="mb-6 mt-3 space-y-2 text-sm">
+                    {promised.map((s) => (
+                      <li key={s.id}>
+                        {data.guests.find((g) => g.id === s.guest_id)?.name} — {s.title}
+                        {s.artist ? ` · ${s.artist}` : ""}
+                      </li>
+                    ))}
+                  </ul>
+                </>
+              )}
+              <p className="text-sm text-muted-foreground">{copy.notice}</p>
+              <p className="mt-3 break-all text-sm" dir="ltr">
+                {data.contacts.map((c) => c.destination).join(" · ")}
+              </p>
+              {!preview && (
+                <form onSubmit={createPassword} className="mt-8 flex max-w-xl flex-wrap gap-3">
+                  <Input
+                    aria-label={copy.password}
+                    placeholder={copy.password}
+                    type="password"
+                    autoComplete="new-password"
+                    minLength={12}
+                    required
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    className="min-w-48 flex-1"
+                  />
+                  <Button variant="outline">{copy.passwordSave}</Button>
+                  {passwordMessage && (
+                    <p role="status" className="w-full text-sm">
+                      {passwordMessage}
+                    </p>
                   )}
-                  {e.starts_at && (
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      aria-label={`${copy.calendar} — ${text(e.name)}`}
-                      title={copy.calendar}
-                      onClick={() =>
-                        downloadText("invitation.ics", calendarFile(e, locale), "text/calendar")
-                      }
-                    >
-                      <CalendarPlus />
-                    </Button>
-                  )}
-                </div>
-              </article>
-            );
-          })}
+                </form>
+              )}
+            </section>
+          )}
         </div>
-        {!data.events.length && <p className="mt-6 text-muted-foreground">{copy.empty}</p>}
-      </section>
-      <section id="playlist" className="wedding-section music-section scroll-mt-24">
-        <p className="section-kicker">♫</p>
-        <h2 className="font-display text-4xl sm:text-5xl">{design.music}</h2>
-        <p className="mt-3 text-muted-foreground">{design.musicIntro}</p>
-        <div className="mt-8 grid gap-8 lg:grid-cols-2">
-          {activeGuests.map((g) => (
-            <div key={g.id}>
-              <h3 className="mb-5 font-display text-2xl">{g.name}</h3>
-              <SongPicker guestId={g.id} data={data} locale={locale} />
-            </div>
-          ))}
-        </div>
-      </section>
-      {data.sections
-        .filter((s) => !["welcome", "travel", "privacy"].includes(s.slug))
-        .map((s) => (
-          <section key={s.id} className="wedding-section">
-            <h2 className="font-display text-3xl">{text(s.title)}</h2>
-            <p className="mt-6 whitespace-pre-wrap leading-7">{text(s.body)}</p>
+        {page === "itinerary" && (
+          <section id="itinerary" className="wedding-section scroll-mt-24">
+            {data.programme.length > 0 ? (
+              <ProgrammeTimeline
+                moments={data.programme}
+                locale={locale}
+                fallback={data.settings.defaultLanguage}
+                heading={copy.itinerary}
+                directions={copy.directions}
+              />
+            ) : (
+              <>
+                <h2 className="font-display text-4xl sm:text-5xl">{copy.itinerary}</h2>
+                <p className="mt-6 text-muted-foreground">{copy.empty}</p>
+              </>
+            )}
+            {data.events.some((e) => e.starts_at || text(e.venue)) && (
+              <div className="programme-links">
+                {data.events.map((e) => {
+                  const directions = mapsUrl(text(e.venue));
+                  if (!directions && !e.starts_at) return null;
+                  return (
+                    <Fragment key={e.id}>
+                      {data.events.length > 1 && (
+                        <span className="programme-links-name">{text(e.name)}</span>
+                      )}
+                      {directions && (
+                        <Button variant="link" asChild>
+                          <a
+                            href={directions}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            aria-label={`${copy.directions} — ${text(e.name)}`}
+                          >
+                            <Navigation />
+                            {copy.directions}
+                          </a>
+                        </Button>
+                      )}
+                      {e.starts_at && (
+                        <Button
+                          variant="link"
+                          aria-label={`${copy.calendar} — ${text(e.name)}`}
+                          onClick={() =>
+                            downloadText("invitation.ics", calendarFile(e, locale), "text/calendar")
+                          }
+                        >
+                          <CalendarPlus />
+                          {copy.calendar}
+                        </Button>
+                      )}
+                    </Fragment>
+                  );
+                })}
+              </div>
+            )}
           </section>
-        ))}
-      {data.sections.some((s) => s.slug === "travel") && !preview && (
-        <section className="wedding-section">
-          <Button asChild variant="outline">
-            <Link to="/infos">
-              {copy.travel}
-              <ArrowRight className="rtl:rotate-180" />
-            </Link>
-          </Button>
-        </section>
-      )}
-      {!weddingDay && seating}
-      <Memories data={data} locale={locale} />
+        )}
+        {page === "playlist" && (
+          <section id="playlist" className="wedding-section scroll-mt-24">
+            <p className="section-kicker">♫</p>
+            <h2 className="font-display text-4xl sm:text-5xl">{design.music}</h2>
+            <p className="mt-3 text-muted-foreground">{design.musicIntro}</p>
+            <div className="mt-8 grid gap-8 lg:grid-cols-2">
+              {activeGuests.map((g) => (
+                <div key={g.id}>
+                  <h3 className="mb-5 font-display text-2xl">{g.name}</h3>
+                  <SongPicker guestId={g.id} data={data} locale={locale} />
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
+        {extraSections.map(
+          (s) =>
+            page === `section-${s.slug}` && (
+              <section key={s.id} className="wedding-section">
+                <h2 className="font-display text-4xl sm:text-5xl">{text(s.title)}</h2>
+                <p className="mt-6 whitespace-pre-wrap leading-7">{text(s.body)}</p>
+              </section>
+            ),
+        )}
+        {page === "seating" && <Seating data={data} locale={locale} />}
+        {page === "photos" && <Memories data={data} locale={locale} />}
+      </div>
       {!preview && (
         <div className="space-end">
           {data.sections.some((s) => s.slug === "privacy") && (

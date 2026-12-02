@@ -19,7 +19,8 @@ export type TimelineMoment = {
 };
 
 /**
- * The programme as an illustrated timeline: a line down the middle, and each
+ * The programme as an illustrated timeline, under a title like every other
+ * section's: a line down the middle, and each
  * moment on alternating sides with its drawing. As the reader scrolls, the line
  * fills and each moment comes in. Without scripts, or when the reader asked
  * for less motion, everything is simply shown.
@@ -121,59 +122,63 @@ export function ProgrammeTimeline({
   return (
     <div className="programme" ref={root}>
       <header className="programme-head" data-reveal>
-        <Heading className="programme-title">{heading}</Heading>
+        <Heading className="programme-title font-display text-4xl sm:text-5xl">{heading}</Heading>
         {dates.length === 1 && (
-          <p className="programme-date">{formatWeddingDate(dates[0] ?? "", locale)}</p>
+          <p className="programme-date mt-3 text-muted-foreground">
+            {formatWeddingDate(dates[0] ?? "", locale)}
+          </p>
         )}
       </header>
-      <ol className="programme-line" ref={line}>
-        {moments.map((moment, index) => {
-          const picture = moment.imageUrl || artUrl(moment.image);
-          const route = mapsUrl(moment.address);
-          const newDay = dates.length > 1 && moment.date !== moments[index - 1]?.date;
-          return (
-            <li
-              key={moment.id}
-              className="programme-moment"
-              data-side={index % 2 ? "end" : "start"}
-              data-reveal
-              style={{ "--programme-order": index } as CSSProperties}
-            >
-              {newDay && moment.date && (
-                <p className="programme-day">{formatWeddingDate(moment.date, locale)}</p>
-              )}
-              <div className="programme-art">
-                {picture && <img src={picture} alt="" loading="lazy" decoding="async" />}
-              </div>
-              <div className="programme-text">
-                {moment.time && (
-                  <time className="programme-time" dateTime={moment.time}>
-                    {formatMomentTime(moment.time, locale)}
-                  </time>
+      <div className="programme-frise">
+        <ol className="programme-line" ref={line}>
+          {moments.map((moment, index) => {
+            const picture = moment.imageUrl || artUrl(moment.image);
+            const route = mapsUrl(moment.address);
+            const newDay = dates.length > 1 && moment.date !== moments[index - 1]?.date;
+            return (
+              <li
+                key={moment.id}
+                className="programme-moment"
+                data-side={index % 2 ? "end" : "start"}
+                data-reveal
+                style={{ "--programme-order": index } as CSSProperties}
+              >
+                {newDay && moment.date && (
+                  <p className="programme-day">{formatWeddingDate(moment.date, locale)}</p>
                 )}
-                <h3 className="programme-name">{text(moment.title)}</h3>
-                {text(moment.body) && (
-                  <p className="programme-body">
-                    <RichText value={text(moment.body)} />
-                  </p>
-                )}
-                {route && (
-                  <a
-                    className="programme-route"
-                    href={route}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    aria-label={`${directions} — ${text(moment.title)}`}
-                  >
-                    <Navigation className="size-3.5" />
-                    {directions}
-                  </a>
-                )}
-              </div>
-            </li>
-          );
-        })}
-      </ol>
+                <div className="programme-art">
+                  {picture && <img src={picture} alt="" loading="lazy" decoding="async" />}
+                </div>
+                <div className="programme-text">
+                  {moment.time && (
+                    <time className="programme-time" dateTime={moment.time}>
+                      {formatMomentTime(moment.time, locale)}
+                    </time>
+                  )}
+                  <h3 className="programme-name">{text(moment.title)}</h3>
+                  {text(moment.body) && (
+                    <p className="programme-body">
+                      <RichText value={text(moment.body)} />
+                    </p>
+                  )}
+                  {route && (
+                    <a
+                      className="programme-route"
+                      href={route}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      aria-label={`${directions} — ${text(moment.title)}`}
+                    >
+                      <Navigation className="size-3.5" />
+                      {directions}
+                    </a>
+                  )}
+                </div>
+              </li>
+            );
+          })}
+        </ol>
+      </div>
     </div>
   );
 }
