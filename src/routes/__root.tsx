@@ -124,7 +124,11 @@ function RootComponent() {
     const { data: { subscription } } = supabase.auth.onAuthStateChange(event => {
       if (event !== "SIGNED_IN" && event !== "SIGNED_OUT" && event !== "USER_UPDATED") return;
       void router.invalidate();
-      if (event === "SIGNED_OUT") queryClient.setQueryData(["admin-identity"], null);
+      if (event === "SIGNED_OUT") {
+        queryClient.setQueryData(["admin-identity"], null);
+        queryClient.removeQueries({ queryKey: ["guest-invitation"] });
+        localStorage.removeItem("wedding-seating");
+      }
       else void queryClient.invalidateQueries();
     });
     return () => subscription.unsubscribe();

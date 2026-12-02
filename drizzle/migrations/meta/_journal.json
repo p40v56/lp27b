@@ -22,6 +22,20 @@
       "when": 1796210078173,
       "tag": "0002_admin_editing_and_audit",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1796213524364,
+      "tag": "0003_wedding_guest_experience",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796213683270,
+      "tag": "0004_wedding_seating_guards",
+      "breakpoints": true
     }
   ]
 }

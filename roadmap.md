@@ -1,4 +1,14 @@
 # Wedding website roadmap
+- [x] Shared invitation implemented; manual songs, saved replies, two-recipient conflicts and mobile Arabic verified with fake guests.
+- [x] Guest management, CSV import preview, replies, access issuance/revocation and exports implemented.
+- [x] Message previews, deduplicated dry runs and delivery logs implemented; no live invitations sent.
+- [x] Multilingual published content, private practical/privacy pages and calendar downloads implemented.
+- [x] Seating management, capacity enforcement, guest highlights, venue QR and device-local seating retention implemented.
+- [x] Private photo upload and moderation implemented; own pending photo visible, other recipient denied, actual image loading verified.
+- [x] Private privacy notice and application-data export implemented; authentication accounts and stored files excluded.
+- [ ] Final end-to-end admin publication/moderation/export checks — blocked by test sessions refusing MFA enrollment; needs Philippe's normal AAL2 session.
+- [ ] Finish live multilingual confirmations, delivery callbacks, scheduled sends and failure retries — blocked by verified sending domain and service setup.
+- [ ] Complete original private postcard, custom illustrated map/floor plan, advanced RSVP questions and full spreadsheet workflows; current version is an initial implementation, not final brief acceptance.
 - [x] Create Philippe's administrator account, sign-in portal, mandatory second step, private management dashboard and service status page.
 - [x] Enable Philippe's restricted temporary administrator-code test; provider accepted a code sent through the Administration page.
 - [ ] Activate official sending from mariage@lp27.fr — waiting for Resend to verify lp27.fr.
@@ -18,11 +28,11 @@
 - [x] Hold WhatsApp setup; do not publish a public messaging privacy policy.
 - [x] Require recorded confirmation of the number owner's permission when another recipient adds their number.
 - [x] Complete Step 0 choices.
-- [ ] Verify daily database/file backup and restore coverage before claiming safekeeping complete.
+- [ ] Verify daily restore and arrange automatic photo-file backups — Cloud daily snapshots cover database only, not storage files.
 - [ ] WhatsApp setup blocked by the couple's decision to keep the privacy notice private.
 - [x] Public non-identifying watercolor landing verified on desktop and phone, with all four language choices.
 - [x] Cloud connected; private bucket, group/recipient/guest/event model, two protected admin slots and invitation-only configuration prepared.
 - [x] Resend connected; Philippe's administrator-code test accepted, no guest messages sent.
 - [ ] Provision the second administrator account — waiting for its email address.
 - [ ] Complete personal invitation access and emailed one-time codes — waiting for owned sender domain and verification.
-- [ ] Validate foundations with fake guests before starting group space, admin, messaging, content, seating and photos.
+- [x] Verify signed-in fake guest replies, manual songs, conflict handling, photo access, phone layout and signed-out private-page protection; 17 unit tests passed.

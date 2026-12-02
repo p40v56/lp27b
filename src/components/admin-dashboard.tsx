@@ -1,11 +1,12 @@
 import { useState, type FormEvent } from "react";
 import { useSuspenseQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { Users, CalendarDays, Settings2, BookOpen, LayoutDashboard, Check, Clock3, Pause, Save, ShieldCheck } from "lucide-react";
+import { Users, CalendarDays, Settings2, BookOpen, LayoutDashboard, Check, Clock3, Pause, Save, ShieldCheck, ClipboardList, PenLine, Armchair, Images, Mail, Download } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { adminOverview, saveAdminEvent } from "@/lib/admin.functions";
 import { jsonText } from "@/lib/admin-policy";
+import { AdminWeddingSuite } from "@/components/admin-wedding-suite";
 
 export function AdminDashboard({email}:{email:string}) {
   const fetchOverview = useServerFn(adminOverview);
@@ -41,7 +42,7 @@ export function AdminDashboard({email}:{email:string}) {
       <span className="inline-flex items-center gap-2 text-xs text-primary"><ShieldCheck className="size-4" />Accès vérifié</span>
     </div>
     <nav className="mb-10 flex flex-wrap gap-1 border-y py-3" aria-label="Administration">
-      {[{id:"overview",name:"Vue d’ensemble",icon:LayoutDashboard},{id:"guests",name:"Invités",icon:Users},{id:"event",name:"Événement",icon:CalendarDays},{id:"services",name:"Services",icon:Settings2},{id:"audit",name:"Journal",icon:BookOpen}].map(item=><Button key={item.id} variant={tab===item.id?"secondary":"ghost"} aria-pressed={tab===item.id} className="min-h-11" onClick={()=>{setTab(item.id);setMessage("");}}><item.icon />{item.name}</Button>)}
+      {[{id:"overview",name:"Vue d’ensemble",icon:LayoutDashboard},{id:"groups",name:"Invités",icon:Users},{id:"replies",name:"Réponses",icon:ClipboardList},{id:"event",name:"Événement",icon:CalendarDays},{id:"messages",name:"Messages",icon:Mail},{id:"content",name:"Contenu",icon:PenLine},{id:"seating",name:"Placement",icon:Armchair},{id:"photos",name:"Photos",icon:Images},{id:"exports",name:"Exports",icon:Download},{id:"services",name:"Services",icon:Settings2},{id:"audit",name:"Journal",icon:BookOpen}].map(item=><Button key={item.id} variant={tab===item.id?"secondary":"ghost"} aria-pressed={tab===item.id} className="min-h-11" onClick={()=>{setTab(item.id);setMessage("");}}><item.icon />{item.name}</Button>)}
     </nav>
     {tab === "overview" && <>
       <div className="mb-12 grid grid-cols-2 gap-8 border-b pb-10 sm:grid-cols-4">
@@ -49,10 +50,11 @@ export function AdminDashboard({email}:{email:string}) {
       </div>
       <div className="grid gap-12 md:grid-cols-2">
         <section><h2 className="font-display text-3xl">À préparer</h2><div className="mt-6 space-y-5"><p className="flex gap-3 text-sm leading-6"><Clock3 className="mt-1 size-4 shrink-0 text-stationery-gold" />Valider le domaine d’envoi des e-mails.</p><p className="flex gap-3 text-sm leading-6"><Clock3 className="mt-1 size-4 shrink-0 text-stationery-gold" />Ajouter le second compte administrateur.</p><p className="flex gap-3 text-sm leading-6"><Clock3 className="mt-1 size-4 shrink-0 text-stationery-gold" />Compléter la date et le lieu de l’événement.</p></div><Button variant="link" className="mt-5 px-0" onClick={()=>setTab("services")}>Voir les services →</Button></section>
-        <section><h2 className="font-display text-3xl">Vos invitations</h2>{data.groups.map(group=><div key={group.id} className="mt-6 border-b pb-5"><p>{group.display_name}</p><p className="mt-2 text-sm text-muted-foreground">{data.guests.filter(g=>g.group_id===group.id).map(g=>g.name).join(" · ")}</p></div>)}<Button variant="link" className="mt-5 px-0" onClick={()=>setTab("guests")}>Voir les invités →</Button></section>
+        <section><h2 className="font-display text-3xl">Vos invitations</h2>{data.groups.map(group=><div key={group.id} className="mt-6 border-b pb-5"><p>{group.display_name}</p><p className="mt-2 text-sm text-muted-foreground">{data.guests.filter(g=>g.group_id===group.id).map(g=>g.name).join(" · ")}</p></div>)}<Button variant="link" className="mt-5 px-0" onClick={()=>setTab("groups")}>Voir les invités →</Button></section>
       </div>
     </>}
     {tab === "guests" && <section><div className="flex flex-wrap items-center justify-between gap-5"><h2 className="font-display text-3xl">Invités et groupes</h2><Input aria-label="Rechercher un invité" placeholder="Rechercher un invité" value={search} onChange={e=>setSearch(e.target.value)} className="h-11 max-w-xs" /></div><div className="mt-7 divide-y">{filtered.map(guest=><div key={guest.id} className="grid gap-2 py-5 sm:grid-cols-2"><p>{guest.name}</p><p className="text-sm text-muted-foreground">{data.groups.find(g=>g.id===guest.group_id)?.display_name}</p></div>)}{!filtered.length && <p className="py-6 text-sm text-muted-foreground">Aucun invité trouvé.</p>}</div></section>}
+    {["groups","replies","messages","content","seating","photos","exports"].includes(tab) && <AdminWeddingSuite key={tab} tab={tab} />}
     {tab === "event" && <section className="max-w-xl"><h2 className="font-display text-3xl">L’événement</h2><p className="mt-2 text-sm text-muted-foreground">Brouillon · non publié</p>{firstEvent && <form onSubmit={submitEvent} className="mt-7 space-y-6">
       <div><label htmlFor="event-name" className="mb-2 block text-sm">Nom de l’événement</label><Input id="event-name" name="name" defaultValue={jsonText(firstEvent.name)} required /></div>
       <div><label htmlFor="event-venue" className="mb-2 block text-sm">Lieu</label><Input id="event-venue" name="venue" defaultValue={jsonText(firstEvent.venue)} /></div>
@@ -61,7 +63,7 @@ export function AdminDashboard({email}:{email:string}) {
       <Button disabled={busy} className="h-11"><Save />{busy?"Enregistrement…":"Enregistrer"}</Button>
       {message && <p role="status" className="text-sm text-muted-foreground">{message}</p>}
     </form>}</section>}
-    {tab === "services" && <section><h2 className="font-display text-3xl">Services et confidentialité</h2><p className="mt-3 text-sm text-muted-foreground">Les envois réels sont désactivés. Aucun message n’a été envoyé.</p><div className="mt-7 divide-y">{services.map(service=><div key={service.name} className="flex flex-wrap items-start justify-between gap-4 py-6"><div><h3 className="font-medium">{service.name}</h3><p className="mt-2 max-w-lg text-sm leading-6 text-muted-foreground">{service.detail}</p></div><span className="flex items-center gap-2 text-sm text-muted-foreground">{service.ready ? <Check className="size-4 text-primary" />:service.name==="WhatsApp"?<Pause className="size-4" />:<Clock3 className="size-4 text-stationery-gold" />}{service.state}</span></div>)}</div></section>}
+    {tab === "services" && <section><h2 className="font-display text-3xl">Services et confidentialité</h2><p className="mt-3 text-sm text-muted-foreground">Les invitations et annonces restent désactivées. Seuls les codes de test de Philippe sont autorisés.</p><div className="mt-7 divide-y">{services.map(service=><div key={service.name} className="flex flex-wrap items-start justify-between gap-4 py-6"><div><h3 className="font-medium">{service.name}</h3><p className="mt-2 max-w-lg text-sm leading-6 text-muted-foreground">{service.detail}</p></div><span className="flex items-center gap-2 text-sm text-muted-foreground">{service.ready ? <Check className="size-4 text-primary" />:service.name==="WhatsApp"?<Pause className="size-4" />:<Clock3 className="size-4 text-stationery-gold" />}{service.state}</span></div>)}</div></section>}
     {tab === "audit" && <section><h2 className="font-display text-3xl">Journal des modifications</h2><div className="mt-7 divide-y">{data.audit.map((entry,index)=><div key={`${entry.recorded_at}-${index}`} className="flex flex-wrap justify-between gap-3 py-5 text-sm"><span>{entry.record_type==="wedding_events"?"Événement modifié":"Réglages modifiés"}</span><time className="text-muted-foreground">{new Date(entry.recorded_at).toLocaleString("fr-FR")}</time></div>)}{!data.audit.length && <p className="text-sm text-muted-foreground">Aucune modification pour le moment.</p>}</div></section>}
   </div>;
 }

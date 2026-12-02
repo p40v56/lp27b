@@ -174,6 +174,84 @@ export type Database = {
         }
         Relationships: []
       }
+      wedding_contacts: {
+        Row: {
+          channel: string
+          confirmed_by: string | null
+          consent_at: string | null
+          destination: string
+          group_id: string
+          id: string
+          opted_out: boolean
+        }
+        ComputedFields: never
+        Insert: {
+          channel: string
+          confirmed_by?: string | null
+          consent_at?: string | null
+          destination: string
+          group_id: string
+          id?: string
+          opted_out?: boolean
+        }
+        Update: {
+          channel?: string
+          confirmed_by?: string | null
+          consent_at?: string | null
+          destination?: string
+          group_id?: string
+          id?: string
+          opted_out?: boolean
+        }
+        Relationships: [
+          {
+            foreignKeyName: "wedding_contacts_group_id_fkey"
+            columns: ["group_id"]
+            isOneToOne: false
+            referencedRelation: "invitation_groups"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      wedding_deliveries: {
+        Row: {
+          channel: string
+          destination: string
+          id: string
+          provider_id: string | null
+          reason: string | null
+          send_id: string
+          status: string
+        }
+        ComputedFields: never
+        Insert: {
+          channel: string
+          destination: string
+          id?: string
+          provider_id?: string | null
+          reason?: string | null
+          send_id: string
+          status: string
+        }
+        Update: {
+          channel?: string
+          destination?: string
+          id?: string
+          provider_id?: string | null
+          reason?: string | null
+          send_id?: string
+          status?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "wedding_deliveries_send_id_fkey"
+            columns: ["send_id"]
+            isOneToOne: false
+            referencedRelation: "wedding_sends"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       wedding_events: {
         Row: {
           id: string
@@ -232,6 +310,265 @@ export type Database = {
           },
         ]
       }
+      wedding_photos: {
+        Row: {
+          caption: string
+          created_at: string
+          group_id: string
+          id: string
+          state: string
+          storage_path: string
+          uploader_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          caption?: string
+          created_at?: string
+          group_id: string
+          id?: string
+          state?: string
+          storage_path: string
+          uploader_id: string
+        }
+        Update: {
+          caption?: string
+          created_at?: string
+          group_id?: string
+          id?: string
+          state?: string
+          storage_path?: string
+          uploader_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "wedding_photos_group_id_fkey"
+            columns: ["group_id"]
+            isOneToOne: false
+            referencedRelation: "invitation_groups"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      wedding_plus_ones: {
+        Row: {
+          group_id: string
+          guest_id: string | null
+          id: string
+          slot: number
+          state: string
+          version: number
+        }
+        ComputedFields: never
+        Insert: {
+          group_id: string
+          guest_id?: string | null
+          id?: string
+          slot: number
+          state?: string
+          version?: number
+        }
+        Update: {
+          group_id?: string
+          guest_id?: string | null
+          id?: string
+          slot?: number
+          state?: string
+          version?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "wedding_plus_ones_group_id_fkey"
+            columns: ["group_id"]
+            isOneToOne: false
+            referencedRelation: "invitation_groups"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "wedding_plus_ones_guest_id_fkey"
+            columns: ["guest_id"]
+            isOneToOne: false
+            referencedRelation: "wedding_guests"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      wedding_responses: {
+        Row: {
+          attending: boolean | null
+          corrected_name: string
+          dietary: string
+          event_id: string
+          group_id: string
+          guest_id: string
+          id: string
+          meal: string
+          saved_at: string
+          saved_by: string | null
+          version: number
+        }
+        ComputedFields: never
+        Insert: {
+          attending?: boolean | null
+          corrected_name?: string
+          dietary?: string
+          event_id: string
+          group_id: string
+          guest_id: string
+          id?: string
+          meal?: string
+          saved_at?: string
+          saved_by?: string | null
+          version?: number
+        }
+        Update: {
+          attending?: boolean | null
+          corrected_name?: string
+          dietary?: string
+          event_id?: string
+          group_id?: string
+          guest_id?: string
+          id?: string
+          meal?: string
+          saved_at?: string
+          saved_by?: string | null
+          version?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "wedding_responses_event_id_fkey"
+            columns: ["event_id"]
+            isOneToOne: false
+            referencedRelation: "wedding_events"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "wedding_responses_group_id_fkey"
+            columns: ["group_id"]
+            isOneToOne: false
+            referencedRelation: "invitation_groups"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "wedding_responses_guest_id_fkey"
+            columns: ["guest_id"]
+            isOneToOne: false
+            referencedRelation: "wedding_guests"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      wedding_seats: {
+        Row: {
+          group_id: string
+          guest_id: string
+          guest_name: string
+          id: string
+          table_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          group_id: string
+          guest_id: string
+          guest_name: string
+          id?: string
+          table_id: string
+        }
+        Update: {
+          group_id?: string
+          guest_id?: string
+          guest_name?: string
+          id?: string
+          table_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "wedding_seats_group_id_fkey"
+            columns: ["group_id"]
+            isOneToOne: false
+            referencedRelation: "invitation_groups"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "wedding_seats_guest_id_fkey"
+            columns: ["guest_id"]
+            isOneToOne: true
+            referencedRelation: "wedding_guests"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "wedding_seats_table_id_fkey"
+            columns: ["table_id"]
+            isOneToOne: false
+            referencedRelation: "wedding_tables"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      wedding_sections: {
+        Row: {
+          body: NonNullable<Json>
+          id: string
+          position: number
+          published: boolean
+          slug: string
+          title: NonNullable<Json>
+        }
+        ComputedFields: never
+        Insert: {
+          body?: NonNullable<Json>
+          id?: string
+          position?: number
+          published?: boolean
+          slug: string
+          title?: NonNullable<Json>
+        }
+        Update: {
+          body?: NonNullable<Json>
+          id?: string
+          position?: number
+          published?: boolean
+          slug?: string
+          title?: NonNullable<Json>
+        }
+        Relationships: []
+      }
+      wedding_sends: {
+        Row: {
+          body: string
+          channels: string[]
+          created_at: string
+          dry_run: boolean
+          group_ids: string[]
+          id: string
+          kind: string
+          scheduled_at: string | null
+          subject: string
+        }
+        ComputedFields: never
+        Insert: {
+          body: string
+          channels?: string[]
+          created_at?: string
+          dry_run?: boolean
+          group_ids?: string[]
+          id?: string
+          kind?: string
+          scheduled_at?: string | null
+          subject: string
+        }
+        Update: {
+          body?: string
+          channels?: string[]
+          created_at?: string
+          dry_run?: boolean
+          group_ids?: string[]
+          id?: string
+          kind?: string
+          scheduled_at?: string | null
+          subject?: string
+        }
+        Relationships: []
+      }
       wedding_settings: {
         Row: {
           id: boolean
@@ -248,16 +585,123 @@ export type Database = {
         }
         Relationships: []
       }
+      wedding_songs: {
+        Row: {
+          artist: string
+          cover_url: string | null
+          group_id: string
+          guest_id: string
+          id: string
+          title: string
+          track_id: string | null
+          track_url: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          artist?: string
+          cover_url?: string | null
+          group_id: string
+          guest_id: string
+          id?: string
+          title: string
+          track_id?: string | null
+          track_url?: string | null
+        }
+        Update: {
+          artist?: string
+          cover_url?: string | null
+          group_id?: string
+          guest_id?: string
+          id?: string
+          title?: string
+          track_id?: string | null
+          track_url?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "wedding_songs_group_id_fkey"
+            columns: ["group_id"]
+            isOneToOne: false
+            referencedRelation: "invitation_groups"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "wedding_songs_guest_id_fkey"
+            columns: ["guest_id"]
+            isOneToOne: false
+            referencedRelation: "wedding_guests"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      wedding_tables: {
+        Row: {
+          capacity: number
+          id: string
+          name: string
+          x: number
+          y: number
+        }
+        ComputedFields: never
+        Insert: {
+          capacity?: number
+          id?: string
+          name: string
+          x?: number
+          y?: number
+        }
+        Update: {
+          capacity?: number
+          id?: string
+          name?: string
+          x?: number
+          y?: number
+        }
+        Relationships: []
+      }
     }
     Views: {
       [_ in never]: never
     }
     Functions: {
+      wedding_assign_seat: {
+        Args: { p_guest: string; p_table: string }
+        Returns: boolean
+      }
       wedding_can_access_group: {
         Args: { target_group: string }
         Returns: boolean
       }
+      wedding_has_invitation: {
+        Args: Record<PropertyKey, never>
+        Returns: boolean
+      }
       wedding_is_admin: { Args: Record<PropertyKey, never>; Returns: boolean }
+      wedding_save_plus_one: {
+        Args: {
+          p_declined: boolean
+          p_name: string
+          p_slot: string
+          p_version: number
+        }
+        Returns: Json
+      }
+      wedding_save_response: {
+        Args: {
+          p_attending: boolean
+          p_dietary: string
+          p_event: string
+          p_guest: string
+          p_meal: string
+          p_name: string
+          p_version: number
+        }
+        Returns: Json
+      }
+      wedding_seating_visible: {
+        Args: Record<PropertyKey, never>
+        Returns: boolean
+      }
     }
     Enums: {
       [_ in never]: never

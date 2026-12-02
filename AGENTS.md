@@ -38,3 +38,8 @@ use the editor.
 - Generate emailed access codes with hosted Auth and deliver through the connected email provider only after the sender is verified and access-email sending is explicitly enabled; never generate custom OTPs or expose them in responses.
 - Record administrative event and setting changes with database audit triggers; clients may only read the audit log.
 - Temporary administrator email tests must use an explicitly configured single recipient and the provider's owner-only sender, without marking the official domain verified; this prevents test mode from enabling guest or announcement delivery.
+- Shared replies and plus-one registrations use transactional database functions with optimistic versions and row locks; concurrent recipients must choose before overwriting an answer.
+- Keep invitation permissions in every protected server function and RLS policy; public personal-link exchange hashes the bearer invitation token and uses hosted Auth to establish a session.
+- Sign photo URLs only after the caller's RLS-visible photo rows are selected; uploads use a private storage adapter boundary and validated image bytes.
+- Retain only seating data in device-local offline storage, tied to the signed-in identity; clear it on sign-out or failed online access revalidation.
+- Store group content, seating, delivery simulations and photo moderation in separate application tables with audit triggers; exports exclude authentication tokens and signed media URLs.
