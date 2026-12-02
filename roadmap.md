@@ -4,5 +4,10 @@
 - [x] Record both Lebanese Arabic scripts, one initial event, editable RSVPs after deadline, optional songs, and either update channel.
 - [x] Complete postcard-based comparison; selected Treatment A, discreet château menu.
 - [x] Keep the original postcard private; use a non-identifying public alternative.
+- [x] Select announcement channels per send, both preselected; permit first WhatsApp invitations with existing recorded consent.
+- [x] Select private Lovable Cloud photo storage and require email delivered tracking.
+- [ ] Choose a compatible delivered-tracking email service before messaging.
+- [x] Keep privacy notice private and offline seating until sign-out.
+- [ ] Resolve email provider, profile-data confirmation, and WhatsApp privacy-notice requirements.
 - [ ] Complete remaining Step 0 choices and verify Lovable service requirements before foundations.
 - [ ] Foundations, then each approved stage in the brief with fake guests and acceptance tests.
