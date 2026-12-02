@@ -1,6 +1,8 @@
 # Wedding website roadmap
-- [ ] Create Philippe's administrator sign-in, mandatory second step, private management dashboard and service status page.
-- [ ] Prepare required email, storage and catalogue services; keep WhatsApp paused and all live sends off.
+- [x] Create Philippe's administrator account, sign-in portal, mandatory second step, private management dashboard and service status page.
+- [ ] Enable emailed administrator codes — waiting for an owned sender domain verified in Resend.
+- [ ] Connect Spotify song search — waiting for the Spotify developer application credentials.
+- [x] Keep WhatsApp paused and all live sends off.
 - [x] Read brief and inspect the supplied postcard and references.
 - [x] Record revised hosting: build on Lovable; Hostinger deployment deferred.
 - [x] Record both Lebanese Arabic scripts, one initial event, editable RSVPs after deadline, optional songs, and either update channel.
@@ -19,6 +21,6 @@
 - [x] Public non-identifying watercolor landing verified on desktop and phone, with all four language choices.
 - [x] Cloud connected; private bucket, group/recipient/guest/event model, two protected admin slots and invitation-only configuration prepared.
 - [x] Resend connected; no live messages sent.
-- [ ] Provision the two administrator accounts with second-step sign-in — first address received (philippe.vizioz@gmail.com); waiting for second address and sender setup.
+- [ ] Provision the second administrator account — waiting for its email address.
 - [ ] Complete personal invitation access and emailed one-time codes — waiting for owned sender domain and verification.
 - [ ] Validate foundations with fake guests before starting group space, admin, messaging, content, seating and photos.
