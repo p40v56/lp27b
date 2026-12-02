@@ -1,4 +1,6 @@
 # Wedding website roadmap
+- [x] Rebuild private postcard-first invitation, attendance-first group RSVP, mandatory per-person contacts, allocated companions, music and modern memories; connected guest save/reload, English, mobile Arabic and private photo enlargement verified.
+- [x] Explain Spotify setup and 2026 restrictions; external Spotify search and saved manual suggestions work; integrated search awaits authorized credentials.
 - [x] Implement one-step guest/group/recipient creation and transient personal-link sharing; form actions and payloads verified by automated tests.
 - [x] Verify a personal link opens a real guest session and saved RSVP reads back after reload; Arabic mobile rendering has no overflow.
 - [ ] Verify full administrator guest creation in the live panel — test session cannot enroll MFA; requires a normal AAL2 administrator session.

@@ -43,6 +43,20 @@
       "when": 1796214895729,
       "tag": "0005_create_complete_guest_invitation",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1796216189857,
+      "tag": "0006_guest_contact_details",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1796216278985,
+      "tag": "0007_require_guest_contact_for_reply",
+      "breakpoints": true
     }
   ]
 }

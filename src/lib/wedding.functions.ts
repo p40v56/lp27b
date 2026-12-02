@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { requireSupabaseAuth } from '@/integrations/supabase/auth-middleware';
 import { allowedPhoto, normalizeContact, uniqueDestinations } from './wedding-rules';
 import { invitationInput, recipientIdentityChanged } from './invitation-input';
+import { guestContactInput } from './guest-contact-input';
 import type { Database } from '@/integrations/supabase/types';
 import type { SupabaseClient } from '@supabase/supabase-js';
 
@@ -35,7 +36,7 @@ export const guestInvitation = createServerFn({method:'POST'}).middleware([requi
   .inputValidator((input:unknown)=>z.object({groupId:uuid.optional()}).parse(input))
   .handler(async({data,context})=>{
     const client=context.supabase;
-    const recipientResult=await client.from('invitation_recipients').select('id,group_id,name,preferred_language').eq('user_id',context.userId).is('revoked_at',null).maybeSingle();
+    const recipientResult=await client.from('invitation_recipients').select('id,group_id,name,preferred_language,sign_in_email').eq('user_id',context.userId).is('revoked_at',null).maybeSingle();
     const recipient=checked(recipientResult);
     const id=data.groupId ?? recipient?.group_id;
     if(!id) throw new Error('Invitation indisponible.');
@@ -59,13 +60,17 @@ export const guestInvitation = createServerFn({method:'POST'}).middleware([requi
     const {supabaseAdmin}=await import('@/integrations/supabase/client.server');
     const settings=required(checked(await supabaseAdmin.from('wedding_settings').select('values').single()));
     const config=settings.values && typeof settings.values==='object' && !Array.isArray(settings.values) ? settings.values : {};
-    return {recipient,group:required(checked(group)),guests:ownGuests,events:ownEvents,eligibility:ownEligibility.filter(e=>ownEvents.some(v=>v.id===e.event_id)),responses:checked(responses) ?? [],songs:checked(songs) ?? [],contacts:checked(contacts) ?? [],slots:checked(slots) ?? [],sections:checked(sections) ?? [],tables:checked(tables) ?? [],seats:checked(seats) ?? [],photos:await photoUrls(client,checked(photos) ?? []),settings:{seatingPublished:config['seating_published']===true,seatingDate:typeof config['seating_date']==='string'?config['seating_date']:'',weddingDay:config['wedding_day']===true,defaultLanguage:typeof config['default_language']==='string'?config['default_language']:'fr'}};
+    const art=checked(await supabaseAdmin.storage.from('wedding-private').createSignedUrl('invitation/chateau.webp',3600));
+    const postcardUrl=art?.signedUrl?.replace(process.env['SUPABASE_URL']??'',import.meta.env['VITE_SUPABASE_URL']??'')??'';
+    return {viewerId:context.userId,postcardUrl,recipient,group:required(checked(group)),guests:ownGuests,events:ownEvents,eligibility:ownEligibility.filter(e=>ownEvents.some(v=>v.id===e.event_id)),responses:checked(responses) ?? [],songs:checked(songs) ?? [],contacts:checked(contacts) ?? [],slots:checked(slots) ?? [],sections:checked(sections) ?? [],tables:checked(tables) ?? [],seats:checked(seats) ?? [],photos:await photoUrls(client,checked(photos) ?? []),settings:{seatingPublished:config['seating_published']===true,seatingDate:typeof config['seating_date']==='string'?config['seating_date']:'',weddingDay:config['wedding_day']===true,defaultLanguage:typeof config['default_language']==='string'?config['default_language']:'fr'}};
   });
 export type InvitationData = Awaited<ReturnType<typeof guestInvitation>>;
 
 export const saveGuestResponse = createServerFn({method:'POST'}).middleware([requireSupabaseAuth])
   .inputValidator((input:unknown)=>z.object({guestId:uuid,eventId:uuid,attending:z.boolean(),meal:z.string().max(200),dietary:z.string().max(1000),name:z.string().max(200),version:z.number().int().min(0)}).parse(input))
-  .handler(async({data,context})=>checked(await context.supabase.rpc('wedding_save_response',{p_guest:data.guestId,p_event:data.eventId,p_attending:data.attending,p_meal:data.meal,p_dietary:data.dietary,p_name:data.name,p_version:data.version})));
+  .handler(async({data,context})=>{const guest=required(checked(await context.supabase.from('wedding_guests').select('email,whatsapp').eq('id',data.guestId).single()));if(!guest.email&&!guest.whatsapp)throw new Error('E-mail ou WhatsApp requis.');return checked(await context.supabase.rpc('wedding_save_response',{p_guest:data.guestId,p_event:data.eventId,p_attending:data.attending,p_meal:data.meal,p_dietary:data.dietary,p_name:data.name,p_version:data.version}));});
+
+export const saveGuestContact=createServerFn({method:'POST'}).middleware([requireSupabaseAuth]).inputValidator((input:unknown)=>guestContactInput.parse(input)).handler(async({data,context})=>checked(await context.supabase.rpc('wedding_save_guest_contact',{p_guest:data.guestId,p_first:data.firstName,p_last:data.lastName,p_email:data.email?normalizeContact('email',data.email):'',p_whatsapp:data.whatsapp?normalizeContact('whatsapp',data.whatsapp):'',p_consent:data.consent})));
 
 export const savePlusOne = createServerFn({method:'POST'}).middleware([requireSupabaseAuth])
   .inputValidator((input:unknown)=>z.object({id:uuid,name:z.string().trim().max(200),declined:z.boolean(),version:z.number().int().positive()}).parse(input))
@@ -73,7 +78,7 @@ export const savePlusOne = createServerFn({method:'POST'}).middleware([requireSu
 
 export const updateGuestDetails = createServerFn({method:'POST'}).middleware([requireSupabaseAuth])
   .inputValidator((input:unknown)=>z.discriminatedUnion('kind',[
-    z.object({kind:z.literal('song'),groupId:uuid,guestId:uuid,title:z.string().trim().min(1).max(200),artist:z.string().max(200)}),
+    z.object({kind:z.literal('song'),groupId:uuid,guestId:uuid,title:z.string().trim().min(1).max(200),artist:z.string().max(200),trackUrl:z.string().regex(/^https:\/\/open\.spotify\.com\/track\/[A-Za-z0-9]+(?:\?[^\s]*)?$/).optional()}),
     z.object({kind:z.literal('removeSong'),groupId:uuid,id:uuid}),
     z.object({kind:z.literal('contact'),groupId:uuid,channel:z.enum(['email','whatsapp']),destination:z.string().max(254),consent:z.boolean()}),
     z.object({kind:z.literal('removeContact'),groupId:uuid,id:uuid}),
@@ -82,7 +87,7 @@ export const updateGuestDetails = createServerFn({method:'POST'}).middleware([re
   .handler(async({data,context})=>{
     await assertGroup(context.supabase,data.groupId);
     const c=context.supabase;
-    if(data.kind==='song') checked(await c.from('wedding_songs').insert({group_id:data.groupId,guest_id:data.guestId,title:data.title,artist:data.artist}));
+    if(data.kind==='song') checked(await c.from('wedding_songs').insert({group_id:data.groupId,guest_id:data.guestId,title:data.title,artist:data.artist,track_url:data.trackUrl??null}));
     if(data.kind==='removeSong') checked(await c.from('wedding_songs').delete().eq('id',data.id).eq('group_id',data.groupId));
     if(data.kind==='contact') {
       if(data.channel==='whatsapp' && !data.consent) throw new Error('Confirmation du propriétaire du numéro requise.');

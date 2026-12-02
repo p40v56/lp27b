@@ -282,23 +282,35 @@ export type Database = {
       }
       wedding_guests: {
         Row: {
+          email: string
+          first_name: string
           group_id: string
           id: string
           is_plus_one: boolean
+          last_name: string
           name: string
+          whatsapp: string
         }
         ComputedFields: never
         Insert: {
+          email?: string
+          first_name?: string
           group_id: string
           id?: string
           is_plus_one?: boolean
+          last_name?: string
           name: string
+          whatsapp?: string
         }
         Update: {
+          email?: string
+          first_name?: string
           group_id?: string
           id?: string
           is_plus_one?: boolean
+          last_name?: string
           name?: string
+          whatsapp?: string
         }
         Relationships: [
           {
@@ -690,6 +702,17 @@ export type Database = {
         Returns: boolean
       }
       wedding_is_admin: { Args: Record<PropertyKey, never>; Returns: boolean }
+      wedding_save_guest_contact: {
+        Args: {
+          p_consent: boolean
+          p_email: string
+          p_first: string
+          p_guest: string
+          p_last: string
+          p_whatsapp: string
+        }
+        Returns: boolean
+      }
       wedding_save_plus_one: {
         Args: {
           p_declined: boolean

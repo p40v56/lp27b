@@ -46,3 +46,5 @@ use the editor.
 - Create a complete invitation through an admin/AAL2-gated transactional database function, so a failed recipient or eligibility insert cannot leave a partial group.
 - Keep bearer invitation links in transient administrator dialog state only; regenerating a link revokes prior access, and changing a sign-in email clears the old identity and link.
 - Exchange each personal link once per mounted route and verify hosted Auth on a fresh nonpersistent client, never the shared privileged client, to prevent cross-guest session contamination.
+- Render private postcard artwork only from access-checked signed storage URLs and personalize text in browser-safe locale dictionaries; this keeps group data and original artwork out of public assets and previews.
+- Store per-person update contacts on wedding guests through a validated transactional RPC, mirror consented channels to group delivery contacts, and enforce a contact before saving guest replies; contact edits never change invitation identity.

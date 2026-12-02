@@ -1,0 +1,2 @@
+CREATE OR REPLACE FUNCTION public.wedding_require_reply_contact() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$ BEGIN IF NOT public.wedding_is_admin() AND NOT EXISTS(SELECT 1 FROM public.wedding_guests WHERE id=NEW.guest_id AND (email<>'' OR whatsapp<>'')) THEN RAISE EXCEPTION 'E-mail ou WhatsApp requis.'; END IF; RETURN NEW; END $$;
+CREATE TRIGGER response_requires_contact BEFORE INSERT OR UPDATE ON public.wedding_responses FOR EACH ROW EXECUTE FUNCTION public.wedding_require_reply_contact();

@@ -188,3 +188,39 @@
   .postcard-seal { top: 36%; }
   .seal-line { width: 34px; }
 }
+
+/* Private stationery: all original artwork remains access-controlled. */
+:root { --invitation-paper: oklch(0.996 0.002 90); --invitation-stage: oklch(0.956 0.013 148); --invitation-ink: oklch(0.25 0.008 100); --invitation-shadow: 0 16px 54px color-mix(in oklch, var(--foreground) 12%, transparent); }
+.dark { --invitation-paper: var(--card); --invitation-stage: var(--background); --invitation-ink: var(--foreground); }
+.private-postcard-stage { background: var(--invitation-stage); padding: 28px 24px 48px; display: grid; place-items: center; min-height: calc(100svh - 96px); }
+.private-postcard { width: min(100%, 590px); padding: 16px 22px 24px; border: 1px solid var(--border); background: var(--invitation-paper); color: var(--invitation-ink); box-shadow: var(--invitation-shadow); text-align: center; }
+.private-chateau { width: 100%; aspect-ratio: 555 / 297; object-fit: contain; }
+.postcard-greeting { font-family: 'Great Vibes', var(--font-display); font-size: 30px; line-height: 1.25; margin: 6px 0 18px; overflow-wrap: anywhere; }
+.postcard-date-title { font-family: var(--font-display); font-size: 25px; text-transform: uppercase; line-height: 1.4; }
+.postcard-small,.postcard-follow { font-family: var(--font-display); text-transform: uppercase; font-size: 15px; }
+.postcard-rule { display: block; width: 100px; height: 1px; background: var(--stationery-gold); margin: 15px auto; }
+.postcard-couple { font-family: 'Great Vibes', var(--font-display); font-size: 62px; line-height: 1.4; margin: 8px 0; }
+.postcard-date { font-family: var(--font-display); font-size: 27px; text-transform: uppercase; }
+.postcard-venue { font-family: var(--font-display); font-size: 17px; font-style: italic; margin: 18px 0; }
+.postcard-deadline { font-family: var(--font-display); font-size: 16px; max-width: 360px; margin-inline: auto; }
+.postcard-rsvp { height: 44px; margin-block: 10px; color: var(--primary); text-decoration: underline; text-underline-offset: 5px; }
+.section-kicker { font-size: 12px; text-transform: uppercase; color: var(--stationery-gold); margin-bottom: 14px; }
+.guest-roster { margin-top: 0; border-top: 1px solid var(--border); }
+.guest-roster-heading { display: grid; grid-template-columns: 1.25fr 1fr 1fr auto; gap: 16px; margin-top: 32px; padding: 14px 24px; background: var(--primary); color: var(--primary-foreground); font-size: 13px; }
+.guest-person { padding: 26px 24px; border-bottom: 1px solid var(--border); background: var(--invitation-paper); }
+.guest-person:nth-child(even) { background: color-mix(in oklch, var(--invitation-stage) 50%, var(--invitation-paper)); }
+.guest-attendance { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 16px; margin-bottom: 20px; }
+.guest-contact-grid { display: grid; grid-template-columns: 1.25fr 1fr 1fr auto; gap: 12px; }
+.guest-contact-grid > * { min-width: 0; }
+.companion-band { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 20px; align-items: center; padding: 24px; background: var(--invitation-stage); margin-top: 16px; }
+.music-section { border-top: 3px double var(--stationery-gold); }
+.memories-grid { columns: 3; column-gap: 24px; }
+.memory-photo { break-inside: avoid; margin-bottom: 24px; padding: 10px; background: var(--invitation-paper); border: 1px solid var(--border); box-shadow: var(--invitation-shadow); }
+.memory-open { display: block; height: auto; width: 100%; padding: 0; border-radius: 0; overflow: hidden; }
+.memory-open img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; transition: transform .3s; }
+.memory-open:hover img { transform: scale(1.025); }
+.album-empty { min-height: 220px; border: 1px dashed var(--border); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; text-align: center; padding: 28px; }
+@media(min-width: 1600px) { .private-postcard { width: 650px; } }
+@media(max-width: 900px) { .guest-contact-grid { grid-template-columns: 1fr 1fr; } .guest-roster-heading { display: none; } .guest-roster { margin-top: 28px; } .memories-grid { columns: 2; } }
+@media(max-width: 640px) { .private-postcard-stage { padding: 14px 12px 30px; min-height: auto; } .private-postcard { padding: 8px 14px 20px; } .postcard-couple { font-size: 44px; } .postcard-greeting { font-size: 26px; } .postcard-date-title { font-size: 21px; } .postcard-date { font-size: 23px; } .postcard-small,.postcard-follow { font-size: 13px; } .postcard-venue,.postcard-deadline { font-size: 15px; } .guest-person { padding: 22px 14px; } .guest-contact-grid { grid-template-columns: 1fr; } .memories-grid { columns: 1; } }
+@media(prefers-reduced-motion: reduce) { .memory-open img { transition: none; } }
