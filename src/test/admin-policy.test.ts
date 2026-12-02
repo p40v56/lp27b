@@ -13,16 +13,16 @@ describe("Private administrator access", () => {
 });
 
 describe("Administrator code sender", () => {
-  const testConfig = { access_email_enabled: true, access_email_mode: "owner_test", access_email_test_recipient: "philippe.vizioz@gmail.com", sender_email: "mariage@lp27.fr", sender_verified: false };
-  it("restricts the temporary test sender to Philippe", () => {
-    expect(adminCodeSender(testConfig, "philippe.vizioz@gmail.com")).toBe("onboarding@resend.dev");
+  const testConfig = { access_email_enabled: true, access_email_mode: "owner_test", access_email_test_recipient: "owner@example.com", sender_email: "wedding@example.com", sender_verified: false };
+  it("restricts the temporary test sender to its single recipient", () => {
+    expect(adminCodeSender(testConfig, "owner@example.com")).toBe("onboarding@resend.dev");
     expect(adminCodeSender(testConfig, "other@example.com")).toBeNull();
   });
   it("keeps access email disabled unless explicitly enabled", () => {
-    expect(adminCodeSender({ ...testConfig, access_email_enabled: false }, "philippe.vizioz@gmail.com")).toBeNull();
+    expect(adminCodeSender({ ...testConfig, access_email_enabled: false }, "owner@example.com")).toBeNull();
   });
   it("requires verification before using the official sender", () => {
-    expect(adminCodeSender({ ...testConfig, access_email_mode: "live" }, "philippe.vizioz@gmail.com")).toBeNull();
-    expect(adminCodeSender({ ...testConfig, access_email_mode: "live", sender_verified: true }, "philippe.vizioz@gmail.com")).toBe("mariage@lp27.fr");
+    expect(adminCodeSender({ ...testConfig, access_email_mode: "live" }, "owner@example.com")).toBeNull();
+    expect(adminCodeSender({ ...testConfig, access_email_mode: "live", sender_verified: true }, "owner@example.com")).toBe("wedding@example.com");
   });
 });

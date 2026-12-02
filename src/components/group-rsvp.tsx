@@ -1,34 +1,493 @@
-import { useState,type FormEvent } from 'react';
-import { useServerFn } from '@tanstack/react-start';
-import { useQueryClient } from '@tanstack/react-query';
-import { Plus,Check,UserRound, X } from 'lucide-react';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Checkbox } from '@/components/ui/checkbox';
-import { Dialog,DialogContent,DialogTitle,DialogDescription } from '@/components/ui/dialog';
-import { Field } from './wedding-fields';
-import { guestCopy } from '@/lib/guest-copy';
-import { invitationDesignCopy } from '@/lib/invitation-design-copy';
-import { guestContactInput,availableCompanionSlots } from '@/lib/guest-contact-input';
-import { guestText } from '@/lib/wedding-rules';
-import { saveGuestContact,saveGuestResponse,savePlusOne,type InvitationData } from '@/lib/wedding.functions';
-import type { WeddingLocale } from '@/lib/wedding-copy';
-type Guest=InvitationData['guests'][number];
-export function GroupRsvp({data,locale}:{data:InvitationData;locale:WeddingLocale}){
- const c=invitationDesignCopy[locale],copy=guestCopy[locale],cache=useQueryClient(),save=useServerFn(savePlusOne);
- const [adding,setAdding]=useState(false),[name,setName]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState('');
- const slots=availableCompanionSlots(data.slots,data.group.plus_one_slots),active=data.guests.filter(g=>!g.is_plus_one||data.slots.some(s=>s.guest_id===g.id&&s.state==='registered')).sort((a,b)=>Number(b.name===data.recipient?.name)-Number(a.name===data.recipient?.name)||Number(a.is_plus_one)-Number(b.is_plus_one)||a.name.localeCompare(b.name));
- async function add(e:FormEvent){e.preventDefault();const slot=slots[0];if(!slot)return;setBusy(true);setError('');try{const result=await save({data:{id:slot.id,name,declined:false,version:slot.version}});if(result&&typeof result==='object'&&!Array.isArray(result)&&result['conflict'])throw new Error(copy.conflict);await cache.invalidateQueries({queryKey:['guest-invitation']});setAdding(false);setName('');}catch(e){setError(e instanceof Error?e.message:copy.error);}finally{setBusy(false);}}
- async function decline(){setBusy(true);try{for(const slot of slots){const result=await save({data:{id:slot.id,name:'',declined:true,version:slot.version}});if(result&&typeof result==='object'&&!Array.isArray(result)&&result['conflict'])throw new Error(copy.conflict);}await cache.invalidateQueries({queryKey:['guest-invitation']});}catch(e){setError(e instanceof Error?e.message:copy.error);}finally{setBusy(false);}}
- return <section id="replies" className="wedding-section scroll-mt-24"><p className="section-kicker">RSVP · {data.group.display_name}</p><h2 className="font-display text-4xl sm:text-5xl">{c.party}</h2><div className="guest-roster-heading"><span>{c.firstName} / {c.lastName}</span><span>{copy.email}</span><span>{copy.whatsapp}</span><span>{copy.replies}</span></div><div className="guest-roster">{active.map(g=><PersonReply key={g.id} guest={g} data={data} locale={locale}/>)}</div>{slots.length>0&&<div className="companion-band"><div><p className="font-display text-2xl">{c.extra}</p><p className="mt-1 text-sm text-muted-foreground">{slots.length} {c.remaining}</p></div><div className="flex flex-wrap gap-2"><Button size="icon" aria-label={copy.add} title={copy.add} onClick={()=>setAdding(true)}><Plus/></Button><Button variant="ghost" disabled={busy||slots.every(s=>s.state==='declined')} onClick={decline}>{c.unused}</Button></div></div>}{error&&<p role="alert" className="text-destructive">{error}</p>}<Dialog open={adding} onOpenChange={setAdding}><DialogContent><DialogTitle>{copy.plusOne}</DialogTitle><DialogDescription>{c.extra} · {slots.length}</DialogDescription><form onSubmit={add} className="space-y-4"><Field label={`${c.firstName} ${c.lastName}`}><Input required maxLength={200} value={name} onChange={e=>setName(e.target.value)}/></Field><Button disabled={busy||!name.trim()}><Plus/>{copy.add}</Button>{error&&<p role="alert">{error}</p>}</form></DialogContent></Dialog></section>;
+import { useState, type FormEvent } from "react";
+import { useServerFn } from "@tanstack/react-start";
+import { useQueryClient } from "@tanstack/react-query";
+import { Plus, Check, UserRound, X } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
+import { Field, Choice } from "./wedding-fields";
+import { SongPicker } from "./guest-rsvp";
+import { guestCopy } from "@/lib/guest-copy";
+import { invitationDesignCopy } from "@/lib/invitation-design-copy";
+import { guestContactInput, availableCompanionSlots } from "@/lib/guest-contact-input";
+import { guestText } from "@/lib/wedding-rules";
+import {
+  saveGuestContact,
+  saveGuestResponse,
+  savePlusOne,
+  type InvitationData,
+} from "@/lib/wedding.functions";
+import type { WeddingLocale } from "@/lib/wedding-copy";
+
+type Guest = InvitationData["guests"][number];
+type SavedReply = { version: number; attending: boolean; meal: string; dietary: string };
+type Conflict = { eventId: string; saved: SavedReply };
+
+const callingCodes = ["+33", "+44", "+961"];
+
+function isConflict(result: unknown): result is { conflict: true; current: unknown } {
+  return (
+    !!result &&
+    typeof result === "object" &&
+    !Array.isArray(result) &&
+    Reflect.get(result, "conflict") === true
+  );
 }
-function PersonReply({guest,data,locale}:{guest:Guest;data:InvitationData;locale:WeddingLocale}){
- const c=invitationDesignCopy[locale],copy=guestCopy[locale],cache=useQueryClient(),contact=useServerFn(saveGuestContact),save=useServerFn(saveGuestResponse);
- const parts=guest.name.trim().split(/\s+/),[firstName,setFirst]=useState(guest.first_name||parts.shift()||''),[lastName,setLast]=useState(guest.last_name||parts.join(' '));
- const [email,setEmail]=useState(guest.email||(data.recipient?.name===guest.name?data.recipient.sign_in_email:'')),[whatsapp,setWhatsapp]=useState(guest.whatsapp),[consent,setConsent]=useState(!!guest.whatsapp),[busy,setBusy]=useState(false),[message,setMessage]=useState('');
- const events=data.events.filter(e=>data.eligibility.some(x=>x.event_id===e.id&&x.guest_id===guest.id));
- const [answers,setAnswers]=useState<Record<string,boolean|null>>(()=>Object.fromEntries(events.map(e=>[e.id,data.responses.find(r=>r.guest_id===guest.id&&r.event_id===e.id)?.attending??null])));
- const [meals,setMeals]=useState<Record<string,string>>(()=>Object.fromEntries(events.map(e=>[e.id,data.responses.find(r=>r.guest_id===guest.id&&r.event_id===e.id)?.meal??'']))),[dietary,setDietary]=useState<Record<string,string>>(()=>Object.fromEntries(events.map(e=>[e.id,data.responses.find(r=>r.guest_id===guest.id&&r.event_id===e.id)?.dietary??''])));
- async function submit(e:FormEvent){e.preventDefault();setMessage('');if(events.some(e=>answers[e.id]===null||answers[e.id]===undefined)){setMessage(c.choose);return;}const input=guestContactInput.safeParse({guestId:guest.id,firstName,lastName,email,whatsapp,consent});if(!input.success){setMessage(whatsapp&&!consent?copy.consentRequired:c.contactRequired);return;}setBusy(true);try{await contact({data:input.data});for(const event of events){const attending=answers[event.id]===true;const old=data.responses.find(r=>r.guest_id===guest.id&&r.event_id===event.id);const result=await save({data:{guestId:guest.id,eventId:event.id,attending,meal:attending?meals[event.id]??'':'',dietary:attending?dietary[event.id]??'':'',name:'',version:old?.version??0}});if(result&&typeof result==='object'&&!Array.isArray(result)&&result['conflict']){await cache.invalidateQueries({queryKey:['guest-invitation']});throw new Error(copy.conflict);}}await cache.invalidateQueries({queryKey:['guest-invitation']});setMessage(copy.saved);}catch(e){setMessage(e instanceof Error?e.message:copy.error);}finally{setBusy(false);}}
- return <form onSubmit={submit} className="guest-person"><div className="guest-attendance"><h3 className="flex items-center gap-3 font-display text-2xl"><UserRound className="size-5 text-stationery-gold"/>{guest.name}</h3><div className="flex flex-wrap gap-4">{events.map(e=><div key={e.id} className="flex flex-wrap items-center gap-2">{events.length>1&&<span className="text-sm">{guestText(e.name,locale)}</span>}<Button type="button" variant={answers[e.id]===true?'default':'outline'} aria-label={`${c.yes} — ${guest.name}`} aria-pressed={answers[e.id]===true} onClick={()=>setAnswers(a=>({...a,[e.id]:true}))}><Check/>{c.yes}</Button><Button type="button" variant={answers[e.id]===false?'default':'outline'} aria-label={`${c.no} — ${guest.name}`} aria-pressed={answers[e.id]===false} onClick={()=>setAnswers(a=>({...a,[e.id]:false}))}><X/>{c.no}</Button></div>)}</div></div><div className="guest-contact-grid"><div className="grid grid-cols-2 gap-2"><Input aria-label={`${c.firstName} — ${guest.name}`} placeholder={c.firstName} value={firstName} onChange={e=>setFirst(e.target.value)} required maxLength={100}/><Input aria-label={`${c.lastName} — ${guest.name}`} placeholder={c.lastName} value={lastName} onChange={e=>setLast(e.target.value)} required maxLength={100}/></div><Input type="email" dir="ltr" aria-label={`${copy.email} — ${guest.name}`} placeholder={copy.email} value={email} onChange={e=>setEmail(e.target.value)} maxLength={254}/><Input type="tel" dir="ltr" aria-label={`${copy.whatsapp} — ${guest.name}`} placeholder="WhatsApp · +33 / +961" value={whatsapp} onChange={e=>setWhatsapp(e.target.value)} maxLength={40}/><Button disabled={busy}>{busy?copy.pending:copy.save}</Button></div>{whatsapp&&<label className="mt-4 flex items-start gap-3 text-sm"><Checkbox checked={consent} onCheckedChange={v=>setConsent(v===true)}/>{copy.consent}</label>}<p className="mt-3 text-xs text-muted-foreground">{c.contactRequired}</p>{events.filter(e=>answers[e.id]===true).map(e=><div key={e.id} className="mt-5 grid gap-4 sm:grid-cols-2"><Field label={copy.meal}><Input value={meals[e.id]??''} onChange={v=>setMeals(a=>({...a,[e.id]:v.target.value}))} maxLength={200}/></Field><Field label={copy.dietary}><Input value={dietary[e.id]??''} onChange={v=>setDietary(a=>({...a,[e.id]:v.target.value}))} maxLength={1000}/></Field></div>)}{message&&<p role="status" className="mt-4 text-sm">{message}</p>}</form>;
+
+function savedReply(value: unknown): SavedReply {
+  const row = value && typeof value === "object" ? value : {};
+  return {
+    version: Number(Reflect.get(row, "version") ?? 0),
+    attending: Reflect.get(row, "attending") === true,
+    meal: String(Reflect.get(row, "meal") ?? ""),
+    dietary: String(Reflect.get(row, "dietary") ?? ""),
+  };
+}
+
+export function GroupRsvp({ data, locale }: { data: InvitationData; locale: WeddingLocale }) {
+  const c = invitationDesignCopy[locale];
+  const copy = guestCopy[locale];
+  const cache = useQueryClient();
+  const save = useServerFn(savePlusOne);
+  const [adding, setAdding] = useState(false);
+  const [name, setName] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const slots = availableCompanionSlots(data.slots, data.group.plus_one_slots);
+  const active = data.guests
+    .filter(
+      (g) =>
+        !g.is_plus_one || data.slots.some((s) => s.guest_id === g.id && s.state === "registered"),
+    )
+    .sort(
+      (a, b) =>
+        Number(b.name === data.recipient?.name) - Number(a.name === data.recipient?.name) ||
+        Number(a.is_plus_one) - Number(b.is_plus_one) ||
+        a.name.localeCompare(b.name),
+    );
+
+  async function add(e: FormEvent) {
+    e.preventDefault();
+    const slot = slots[0];
+    if (!slot) return;
+    setBusy(true);
+    setError("");
+    try {
+      const result = await save({
+        data: { id: slot.id, name, declined: false, version: slot.version },
+      });
+      if (isConflict(result)) throw new Error(copy.conflict);
+      await cache.invalidateQueries({ queryKey: ["guest-invitation"] });
+      setAdding(false);
+      setName("");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : copy.error);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function decline() {
+    setBusy(true);
+    setError("");
+    try {
+      for (const slot of slots) {
+        const result = await save({
+          data: { id: slot.id, name: "", declined: true, version: slot.version },
+        });
+        if (isConflict(result)) throw new Error(copy.conflict);
+      }
+    } catch (e) {
+      setError(e instanceof Error ? e.message : copy.error);
+    } finally {
+      // Another recipient may have answered a slot meanwhile: always show the saved state.
+      await cache.invalidateQueries({ queryKey: ["guest-invitation"] });
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section id="replies" className="wedding-section scroll-mt-24">
+      <p className="section-kicker">RSVP · {data.group.display_name}</p>
+      <h2 className="font-display text-4xl sm:text-5xl">{c.party}</h2>
+      {!data.settings.rsvpOpen && (
+        <p role="status" className="mt-4 border-l-2 border-stationery-gold pl-4 text-sm">
+          {copy.closed}
+        </p>
+      )}
+      <div className="guest-roster">
+        {active.map((g) => (
+          <PersonReply key={g.id} guest={g} data={data} locale={locale} />
+        ))}
+      </div>
+      {slots.length > 0 && data.settings.rsvpOpen && (
+        <div className="companion-band">
+          <div>
+            <p className="font-display text-2xl">{c.extra}</p>
+            <p className="mt-1 text-sm text-muted-foreground">
+              {slots.length} {c.remaining}
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <Button
+              size="icon"
+              aria-label={copy.add}
+              title={copy.add}
+              onClick={() => setAdding(true)}
+            >
+              <Plus />
+            </Button>
+            <Button
+              variant="ghost"
+              disabled={busy || slots.every((s) => s.state === "declined")}
+              onClick={decline}
+            >
+              {c.unused}
+            </Button>
+          </div>
+        </div>
+      )}
+      {error && (
+        <p role="alert" className="text-destructive">
+          {error}
+        </p>
+      )}
+      <Dialog open={adding} onOpenChange={setAdding}>
+        <DialogContent>
+          <DialogTitle>{copy.plusOne}</DialogTitle>
+          <DialogDescription>
+            {c.extra} · {slots.length}
+          </DialogDescription>
+          <form onSubmit={add} className="space-y-4">
+            <Field label={`${c.firstName} ${c.lastName}`}>
+              <Input
+                required
+                maxLength={200}
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+              />
+            </Field>
+            <Button disabled={busy || !name.trim()}>
+              <Plus />
+              {copy.add}
+            </Button>
+            {error && <p role="alert">{error}</p>}
+          </form>
+        </DialogContent>
+      </Dialog>
+    </section>
+  );
+}
+
+function PersonReply({
+  guest,
+  data,
+  locale,
+}: {
+  guest: Guest;
+  data: InvitationData;
+  locale: WeddingLocale;
+}) {
+  const c = invitationDesignCopy[locale];
+  const copy = guestCopy[locale];
+  const cache = useQueryClient();
+  const contact = useServerFn(saveGuestContact);
+  const save = useServerFn(saveGuestResponse);
+  const parts = guest.name.trim().split(/\s+/);
+  const [firstName, setFirst] = useState(guest.first_name || parts.shift() || "");
+  const [lastName, setLast] = useState(guest.last_name || parts.join(" "));
+  const [email, setEmail] = useState(
+    guest.email || (data.recipient?.name === guest.name ? data.recipient.sign_in_email : ""),
+  );
+  const [whatsapp, setWhatsapp] = useState(guest.whatsapp);
+  const [code, setCode] = useState(locale === "en" ? "+44" : locale === "fr" ? "+33" : "+961");
+  const [consent, setConsent] = useState(!!guest.whatsapp);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState("");
+  const [conflict, setConflict] = useState<Conflict | null>(null);
+  const events = data.events.filter((e) =>
+    data.eligibility.some((x) => x.event_id === e.id && x.guest_id === guest.id),
+  );
+  const reply = (eventId: string) =>
+    data.responses.find((r) => r.guest_id === guest.id && r.event_id === eventId);
+  const [answers, setAnswers] = useState<Record<string, boolean | null>>(() =>
+    Object.fromEntries(events.map((e) => [e.id, reply(e.id)?.attending ?? null])),
+  );
+  const [meals, setMeals] = useState<Record<string, string>>(() =>
+    Object.fromEntries(events.map((e) => [e.id, reply(e.id)?.meal ?? ""])),
+  );
+  const [dietary, setDietary] = useState<Record<string, string>>(() =>
+    Object.fromEntries(events.map((e) => [e.id, reply(e.id)?.dietary ?? ""])),
+  );
+  const attendingAny = events.some((e) => answers[e.id] === true);
+  const open = data.settings.rsvpOpen;
+  const mealOptions = data.settings.mealOptions;
+  const conflictEvent = conflict ? events.find((e) => e.id === conflict.eventId) : undefined;
+
+  // A number typed without its country code takes the calling code chosen beside it.
+  function fullNumber() {
+    const typed = whatsapp.trim();
+    if (!typed || typed.startsWith("+") || typed.startsWith("00")) return typed.replace(/^00/, "+");
+    return `${code.trim()}${typed.replace(/^0/, "")}`;
+  }
+
+  async function submit(e?: FormEvent) {
+    e?.preventDefault();
+    setMessage("");
+    if (events.some((event) => answers[event.id] === null || answers[event.id] === undefined)) {
+      setMessage(c.choose);
+      return;
+    }
+    if (
+      data.settings.songRequired &&
+      attendingAny &&
+      !data.songs.some((song) => song.guest_id === guest.id)
+    ) {
+      setMessage(copy.songNeeded);
+      return;
+    }
+    const input = guestContactInput.safeParse({
+      guestId: guest.id,
+      firstName,
+      lastName,
+      email,
+      whatsapp: fullNumber(),
+      consent,
+    });
+    if (!input.success) {
+      setMessage(whatsapp && !consent ? copy.consentRequired : c.contactRequired);
+      return;
+    }
+    setBusy(true);
+    try {
+      await contact({ data: input.data });
+      for (const event of events) {
+        const attending = answers[event.id] === true;
+        const result = await save({
+          data: {
+            guestId: guest.id,
+            eventId: event.id,
+            attending,
+            meal: attending ? (meals[event.id] ?? "") : "",
+            dietary: attending ? (dietary[event.id] ?? "") : "",
+            name: "",
+            version: reply(event.id)?.version ?? 0,
+          },
+        });
+        if (isConflict(result)) {
+          // The other recipient saved this answer first. Refresh, then let this
+          // person choose between the two values instead of overwriting.
+          await cache.invalidateQueries({ queryKey: ["guest-invitation"] });
+          setConflict({ eventId: event.id, saved: savedReply(result.current) });
+          return;
+        }
+      }
+      await cache.invalidateQueries({ queryKey: ["guest-invitation"] });
+      setMessage(copy.saved);
+    } catch (e) {
+      setMessage(e instanceof Error ? e.message : copy.error);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function keepSaved() {
+    if (!conflict) return;
+    const { eventId, saved } = conflict;
+    setAnswers((a) => ({ ...a, [eventId]: saved.attending }));
+    setMeals((a) => ({ ...a, [eventId]: saved.meal }));
+    setDietary((a) => ({ ...a, [eventId]: saved.dietary }));
+    setConflict(null);
+  }
+
+  return (
+    <form onSubmit={submit} className="guest-person">
+      <div className="guest-attendance">
+        <h3 className="flex items-center gap-3 font-display text-2xl">
+          <UserRound className="size-5 text-stationery-gold" />
+          {guest.name}
+        </h3>
+        <div className="flex flex-wrap gap-4">
+          {events.map((e) => (
+            <div key={e.id} className="flex flex-wrap items-center gap-2">
+              {events.length > 1 && <span className="text-sm">{guestText(e.name, locale)}</span>}
+              <Button
+                type="button"
+                disabled={!open}
+                variant={answers[e.id] === true ? "default" : "outline"}
+                aria-label={`${copy.attending} — ${guest.name}`}
+                aria-pressed={answers[e.id] === true}
+                onClick={() => setAnswers((a) => ({ ...a, [e.id]: true }))}
+              >
+                <Check />
+                {copy.attending}
+              </Button>
+              <Button
+                type="button"
+                disabled={!open}
+                variant={answers[e.id] === false ? "default" : "outline"}
+                aria-label={`${copy.absent} — ${guest.name}`}
+                aria-pressed={answers[e.id] === false}
+                onClick={() => setAnswers((a) => ({ ...a, [e.id]: false }))}
+              >
+                <X />
+                {copy.absent}
+              </Button>
+            </div>
+          ))}
+        </div>
+      </div>
+      {attendingAny && (
+        <div className="mb-6 space-y-5">
+          <SongPicker guestId={guest.id} data={data} locale={locale} />
+          {events
+            .filter((e) => answers[e.id] === true)
+            .map((e) => (
+              <div key={e.id} className="grid gap-4 sm:grid-cols-2">
+                <Field
+                  label={
+                    events.length > 1 ? `${copy.meal} — ${guestText(e.name, locale)}` : copy.meal
+                  }
+                >
+                  {mealOptions.length ? (
+                    <Choice
+                      label={`${copy.meal} — ${guest.name}`}
+                      value={meals[e.id] ?? ""}
+                      onChange={(v) => setMeals((a) => ({ ...a, [e.id]: v }))}
+                      options={[...new Set([...mealOptions, meals[e.id] ?? ""])]
+                        .filter(Boolean)
+                        .map((meal) => ({ value: meal, label: meal }))}
+                    />
+                  ) : (
+                    <Input
+                      value={meals[e.id] ?? ""}
+                      onChange={(v) => setMeals((a) => ({ ...a, [e.id]: v.target.value }))}
+                      maxLength={200}
+                    />
+                  )}
+                </Field>
+                <Field label={copy.dietary}>
+                  <Input
+                    value={dietary[e.id] ?? ""}
+                    onChange={(v) => setDietary((a) => ({ ...a, [e.id]: v.target.value }))}
+                    maxLength={1000}
+                  />
+                </Field>
+              </div>
+            ))}
+        </div>
+      )}
+      <div className="guest-contact-grid">
+        <div className="grid grid-cols-2 gap-2">
+          <Input
+            aria-label={`${c.firstName} — ${guest.name}`}
+            placeholder={c.firstName}
+            value={firstName}
+            onChange={(e) => setFirst(e.target.value)}
+            required
+            maxLength={100}
+          />
+          <Input
+            aria-label={`${c.lastName} — ${guest.name}`}
+            placeholder={c.lastName}
+            value={lastName}
+            onChange={(e) => setLast(e.target.value)}
+            required
+            maxLength={100}
+          />
+        </div>
+        <Input
+          type="email"
+          dir="ltr"
+          aria-label={`${copy.email} — ${guest.name}`}
+          placeholder={copy.email}
+          value={email}
+          onChange={(e) => setEmail(e.target.value)}
+          maxLength={254}
+        />
+        <div className="flex gap-2" dir="ltr">
+          <Input
+            className="w-20 shrink-0"
+            aria-label={`${copy.callingCode} — ${guest.name}`}
+            list={`calling-codes-${guest.id}`}
+            inputMode="tel"
+            pattern="\+[0-9]{1,4}"
+            value={code}
+            onChange={(e) => setCode(e.target.value)}
+            maxLength={5}
+          />
+          <datalist id={`calling-codes-${guest.id}`}>
+            {callingCodes.map((value) => (
+              <option key={value} value={value} />
+            ))}
+          </datalist>
+          <Input
+            type="tel"
+            className="min-w-0 flex-1"
+            aria-label={`${copy.whatsapp} — ${guest.name}`}
+            placeholder={copy.whatsapp}
+            value={whatsapp}
+            onChange={(e) => setWhatsapp(e.target.value)}
+            maxLength={40}
+          />
+        </div>
+      </div>
+      {whatsapp && (
+        <label className="mt-4 flex items-start gap-3 text-sm">
+          <Checkbox checked={consent} onCheckedChange={(v) => setConsent(v === true)} />
+          {copy.consent}
+        </label>
+      )}
+      <p className="mt-3 text-xs text-muted-foreground">{copy.notice}</p>
+      <div className="mt-5 flex flex-wrap items-center gap-4">
+        <Button disabled={busy || !open}>{busy ? copy.pending : copy.save}</Button>
+        {message && (
+          <p role="status" className="text-sm">
+            {message}
+          </p>
+        )}
+      </div>
+      <Dialog open={!!conflict} onOpenChange={(v) => !v && setConflict(null)}>
+        <DialogContent>
+          <DialogTitle>{copy.conflict}</DialogTitle>
+          <DialogDescription>
+            {guest.name}
+            {conflictEvent ? ` · ${guestText(conflictEvent.name, locale)}` : ""}
+          </DialogDescription>
+          {conflict && (
+            <div className="grid gap-5 sm:grid-cols-2">
+              <div>
+                <h4 className="font-medium">{copy.current}</h4>
+                <p>{conflict.saved.attending ? copy.yes : copy.no}</p>
+                <p>{conflict.saved.meal}</p>
+                <p>{conflict.saved.dietary}</p>
+              </div>
+              <div>
+                <h4 className="font-medium">{copy.mine}</h4>
+                <p>{answers[conflict.eventId] ? copy.yes : copy.no}</p>
+                <p>{answers[conflict.eventId] ? meals[conflict.eventId] : ""}</p>
+                <p>{answers[conflict.eventId] ? dietary[conflict.eventId] : ""}</p>
+              </div>
+            </div>
+          )}
+          <div className="flex flex-wrap gap-3">
+            <Button
+              type="button"
+              disabled={busy}
+              onClick={() => {
+                setConflict(null);
+                void submit();
+              }}
+            >
+              {copy.keepMine}
+            </Button>
+            <Button type="button" variant="outline" onClick={keepSaved}>
+              {copy.keepCurrent}
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+    </form>
+  );
 }

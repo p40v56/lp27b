@@ -2,6 +2,10 @@ export type WeddingLocale = "fr" | "en" | "ar" | "ar-Latn";
 
 export const weddingCopy = {
   fr: {
+    usePassword: "Utiliser mon mot de passe",
+    useCode: "Recevoir un code à la place",
+    password: "Mot de passe",
+    wrongPassword: "Adresse ou mot de passe incorrect.",
     signIn: "Retrouver mon invitation",
     title: "Votre invitation",
     description: "Saisissez l’adresse e-mail à laquelle vous avez reçu votre invitation.",
@@ -17,6 +21,10 @@ export const weddingCopy = {
     sent: "Si cette adresse possède une invitation, un code lui a été envoyé.",
   },
   en: {
+    usePassword: "Use my password",
+    useCode: "Send me a code instead",
+    password: "Password",
+    wrongPassword: "Incorrect email or password.",
     signIn: "Return to my invitation",
     title: "Your invitation",
     description: "Enter the email address where you received your invitation.",
@@ -32,6 +40,10 @@ export const weddingCopy = {
     sent: "If this address has an invitation, a code has been sent to it.",
   },
   ar: {
+    usePassword: "استعمل كلمة السرّ",
+    useCode: "ابعتولي رمز بدالها",
+    password: "كلمة السرّ",
+    wrongPassword: "الإيميل أو كلمة السرّ غلط.",
     signIn: "ارجع لدعوتي",
     title: "دعوتك",
     description: "اكتب الإيميل اللي وصلتك عليه الدعوة.",
@@ -47,6 +59,10 @@ export const weddingCopy = {
     sent: "إذا هالإيميل إله دعوة، بعتناله رمز.",
   },
   "ar-Latn": {
+    usePassword: "Esta3mel kelmet el serr",
+    useCode: "Eb3atoule code badela",
+    password: "Kelmet el serr",
+    wrongPassword: "El email aw kelmet el serr ghalat.",
     signIn: "Erja3 la da3wte",
     title: "Da3wtak",
     description: "Ektob el email yalli wesletak 3le el da3we.",

@@ -35,3 +35,53 @@ export function calendarFile(event: { id: string; starts_at: string | null; name
 export function downloadText(name: string, text: string, type = 'text/plain') {
   const url = URL.createObjectURL(new Blob([text],{type})); const a=document.createElement('a'); a.href=url;a.download=name;a.click();URL.revokeObjectURL(url);
 }
+
+/**
+ * What a group still has to answer: each invited guest and event without a
+ * reply, plus the number of additional places neither registered nor declined.
+ */
+export function missingReplies(
+  eligible: { guest_id: string; event_id: string }[],
+  responses: { guest_id: string; event_id: string; attending: boolean | null }[],
+  slots: { state: string }[],
+) {
+  const unanswered = eligible.filter(
+    (e) =>
+      !responses.some(
+        (r) => r.guest_id === e.guest_id && r.event_id === e.event_id && r.attending !== null,
+      ),
+  );
+  return { unanswered, openSlots: slots.filter((s) => s.state === "unanswered").length };
+}
+
+/**
+ * Places tables on the floor plan. A position chosen by the administrators is
+ * kept. Tables that still share one exact spot were never positioned: those are
+ * spread on an even grid so they stay apart until someone places them.
+ */
+export function tablePositions<T extends { id: string; x: number; y: number }>(tables: T[]) {
+  const spot = (t: { x: number; y: number }) => `${t.x}:${t.y}`;
+  const counts = new Map<string, number>();
+  for (const t of tables) counts.set(spot(t), (counts.get(spot(t)) ?? 0) + 1);
+  const unplaced = tables.filter((t) => (counts.get(spot(t)) ?? 0) > 1);
+  const columns = Math.max(1, Math.ceil(Math.sqrt(unplaced.length)));
+  const rows = Math.max(1, Math.ceil(unplaced.length / columns));
+  return tables.map((t) => {
+    const index = unplaced.indexOf(t);
+    if (index === -1) {
+      return { id: t.id, x: Math.min(92, Math.max(8, t.x)), y: Math.min(90, Math.max(10, t.y)) };
+    }
+    return {
+      id: t.id,
+      x: Math.round(((index % columns) + 0.5) * (100 / columns)),
+      y: Math.round((Math.floor(index / columns) + 0.5) * (100 / rows)),
+    };
+  });
+}
+
+/** A link that opens the guest's own maps app on the venue. */
+export function mapsUrl(venue: string) {
+  return venue.trim()
+    ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(venue.trim())}`
+    : "";
+}

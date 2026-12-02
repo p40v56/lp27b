@@ -49,3 +49,5 @@ use the editor.
 - Render private postcard artwork only from access-checked signed storage URLs and personalize text in browser-safe locale dictionaries; this keeps group data and original artwork out of public assets and previews.
 - Store per-person update contacts on wedding guests through a validated transactional RPC, mirror consented channels to group delivery contacts, and enforce a contact before saving guest replies; contact edits never change invitation identity.
 - Run music catalogue search through an authenticated server function whose provider credentials stay server-side, with the query and response mapping in a browser-safe module; without credentials the section keeps working through manual entry instead of exposing the provider.
+- Keep the couple's names, the wedding date, the venue and the reply deadline in the protected settings row, returned only by invitation-checked server functions; locale dictionaries and tests hold wording only, never these details or a real person's address.
+- Change one setting at a time through the partial settings action; never rewrite unrelated settings with defaults.

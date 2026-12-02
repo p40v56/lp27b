@@ -1,7 +1,9 @@
 import { createServerFn } from '@tanstack/react-start';
 import { z } from 'zod';
 import { requireSupabaseAuth } from '@/integrations/supabase/auth-middleware';
-import { allowedPhoto, normalizeContact, uniqueDestinations } from './wedding-rules';
+import { allowedPhoto, groupState, guestText, missingReplies, normalizeContact, uniqueDestinations } from './wedding-rules';
+import { isSpotifyImageUrl, isSpotifyTrackId } from './spotify-search';
+import { isWeddingDay, readSettings, validDate, validTimeZone, zonedTimeToInstant } from './wedding-settings';
 import { invitationInput, recipientIdentityChanged } from './invitation-input';
 import { guestContactInput } from './guest-contact-input';
 import type { Database } from '@/integrations/supabase/types';
@@ -59,10 +61,13 @@ export const guestInvitation = createServerFn({method:'POST'}).middleware([requi
     const ownEvents=(checked(events) ?? []).filter(e=>ownEligibility.some(x=>x.event_id===e.id));
     const {supabaseAdmin}=await import('@/integrations/supabase/client.server');
     const settings=required(checked(await supabaseAdmin.from('wedding_settings').select('values').single()));
-    const config=settings.values && typeof settings.values==='object' && !Array.isArray(settings.values) ? settings.values : {};
+    const config=readSettings(settings.values);
     const art=checked(await supabaseAdmin.storage.from('wedding-private').createSignedUrl('invitation/chateau.webp',3600));
     const postcardUrl=art?.signedUrl?.replace(process.env['SUPABASE_URL']??'',import.meta.env['VITE_SUPABASE_URL']??'')??'';
-    return {viewerId:context.userId,postcardUrl,recipient,group:required(checked(group)),guests:ownGuests,events:ownEvents,eligibility:ownEligibility.filter(e=>ownEvents.some(v=>v.id===e.event_id)),responses:checked(responses) ?? [],songs:checked(songs) ?? [],contacts:checked(contacts) ?? [],slots:checked(slots) ?? [],sections:checked(sections) ?? [],tables:checked(tables) ?? [],seats:checked(seats) ?? [],photos:await photoUrls(client,checked(photos) ?? []),settings:{seatingPublished:config['seating_published']===true,seatingDate:typeof config['seating_date']==='string'?config['seating_date']:'',weddingDay:config['wedding_day']===true,defaultLanguage:typeof config['default_language']==='string'?config['default_language']:'fr'}};
+    // Names, date, venue and deadline are private: they are read here, after the
+    // invitation check, and never placed in public pages or the code bundle.
+    const guestSettings={seatingPublished:config.seatingPublished,seatingDate:config.seatingDate,weddingDay:isWeddingDay(config),defaultLanguage:config.defaultLanguage,coupleNames:config.coupleNames,weddingDate:config.weddingDate,weddingVenue:config.weddingVenue,rsvpDeadline:config.rsvpDeadline,songCutoff:config.songCutoff,mealOptions:config.mealOptions,songRequired:config.songRequired,rsvpOpen:config.rsvpOpen};
+    return {viewerId:context.userId,postcardUrl,recipient,group:required(checked(group)),guests:ownGuests,events:ownEvents,eligibility:ownEligibility.filter(e=>ownEvents.some(v=>v.id===e.event_id)),responses:checked(responses) ?? [],songs:checked(songs) ?? [],contacts:checked(contacts) ?? [],slots:checked(slots) ?? [],sections:checked(sections) ?? [],tables:checked(tables) ?? [],seats:checked(seats) ?? [],photos:await photoUrls(client,checked(photos) ?? []),settings:guestSettings};
   });
 export type InvitationData = Awaited<ReturnType<typeof guestInvitation>>;
 
@@ -78,7 +83,7 @@ export const savePlusOne = createServerFn({method:'POST'}).middleware([requireSu
 
 export const updateGuestDetails = createServerFn({method:'POST'}).middleware([requireSupabaseAuth])
   .inputValidator((input:unknown)=>z.discriminatedUnion('kind',[
-    z.object({kind:z.literal('song'),groupId:uuid,guestId:uuid,title:z.string().trim().min(1).max(200),artist:z.string().max(200),trackUrl:z.string().regex(/^https:\/\/open\.spotify\.com\/track\/[A-Za-z0-9]+(?:\?[^\s]*)?$/).optional()}),
+    z.object({kind:z.literal('song'),groupId:uuid,guestId:uuid,title:z.string().trim().min(1).max(200),artist:z.string().max(200),trackUrl:z.string().regex(/^https:\/\/open\.spotify\.com\/track\/[A-Za-z0-9]+(?:\?[^\s]*)?$/).optional(),trackId:z.string().refine(isSpotifyTrackId).optional(),coverUrl:z.string().max(500).refine(isSpotifyImageUrl).optional()}),
     z.object({kind:z.literal('removeSong'),groupId:uuid,id:uuid}),
     z.object({kind:z.literal('contact'),groupId:uuid,channel:z.enum(['email','whatsapp']),destination:z.string().max(254),consent:z.boolean()}),
     z.object({kind:z.literal('removeContact'),groupId:uuid,id:uuid}),
@@ -87,7 +92,7 @@ export const updateGuestDetails = createServerFn({method:'POST'}).middleware([re
   .handler(async({data,context})=>{
     await assertGroup(context.supabase,data.groupId);
     const c=context.supabase;
-    if(data.kind==='song') checked(await c.from('wedding_songs').insert({group_id:data.groupId,guest_id:data.guestId,title:data.title,artist:data.artist,track_url:data.trackUrl??null}));
+    if(data.kind==='song') checked(await c.from('wedding_songs').insert({group_id:data.groupId,guest_id:data.guestId,title:data.title,artist:data.artist,track_url:data.trackUrl??null,track_id:data.trackId??null,cover_url:data.coverUrl??null}));
     if(data.kind==='removeSong') checked(await c.from('wedding_songs').delete().eq('id',data.id).eq('group_id',data.groupId));
     if(data.kind==='contact') {
       if(data.channel==='whatsapp' && !data.consent) throw new Error('Confirmation du propriétaire du numéro requise.');
@@ -104,7 +109,7 @@ export const updateGuestDetails = createServerFn({method:'POST'}).middleware([re
 export const weddingManagement = createServerFn({method:'POST'}).middleware([requireSupabaseAuth]).handler(async({context})=>{
   const c=context.supabase;await assertAdmin(c);
   const [groups,guests,recipients,events,eligibility,responses,songs,contacts,slots,sections,tables,seats,photos,sends,deliveries,settings,audit]=await Promise.all([
-    c.from('invitation_groups').select('*').order('display_name'),c.from('wedding_guests').select('*').order('name'),c.from('invitation_recipients').select('id,group_id,name,sign_in_email,recipient_slot,preferred_language,revoked_at,user_id'),c.from('wedding_events').select('*'),c.from('event_eligibility').select('*'),c.from('wedding_responses').select('*'),c.from('wedding_songs').select('*'),c.from('wedding_contacts').select('*'),c.from('wedding_plus_ones').select('*'),c.from('wedding_sections').select('*').order('position'),c.from('wedding_tables').select('*'),c.from('wedding_seats').select('*'),c.from('wedding_photos').select('*').order('created_at',{ascending:false}),c.from('wedding_sends').select('*').order('created_at',{ascending:false}),c.from('wedding_deliveries').select('*'),c.from('wedding_settings').select('values').single(),c.from('wedding_audit_log').select('*').order('recorded_at',{ascending:false}).limit(100),
+    c.from('invitation_groups').select('*').order('display_name'),c.from('wedding_guests').select('*').order('name'),c.from('invitation_recipients').select('id,group_id,name,sign_in_email,recipient_slot,preferred_language,revoked_at,user_id'),c.from('wedding_events').select('*'),c.from('event_eligibility').select('*'),c.from('wedding_responses').select('*'),c.from('wedding_songs').select('*'),c.from('wedding_contacts').select('*'),c.from('wedding_plus_ones').select('*'),c.from('wedding_sections').select('*').order('position'),c.from('wedding_tables').select('*'),c.from('wedding_seats').select('*'),c.from('wedding_photos').select('*').order('created_at',{ascending:false}),c.from('wedding_sends').select('*').order('created_at',{ascending:false}),c.from('wedding_deliveries').select('*'),c.from('wedding_settings').select('values').single(),c.from('wedding_audit_log').select('*').order('recorded_at',{ascending:false}).limit(300),
   ]);
   return {groups:checked(groups)??[],guests:checked(guests)??[],recipients:checked(recipients)??[],events:checked(events)??[],eligibility:checked(eligibility)??[],responses:checked(responses)??[],songs:checked(songs)??[],contacts:checked(contacts)??[],slots:checked(slots)??[],sections:checked(sections)??[],tables:checked(tables)??[],seats:checked(seats)??[],photos:await photoUrls(c,checked(photos)??[]),sends:checked(sends)??[],deliveries:checked(deliveries)??[],settings:required(checked(settings)).values,audit:checked(audit)??[]};
 });
@@ -120,7 +125,9 @@ export const createGuestInvitation = createServerFn({method:'POST'}).middleware(
    }));
    return z.object({groupId:uuid,recipientId:uuid}).parse(result);
  });
-const textMap=z.record(locales,z.string().max(20000));
+const textMap=z.partialRecord(locales,z.string().max(20000));
+const dateOrEmpty=z.string().refine(v=>v===''||!!validDate(v),'Date invalide.');
+const settingKeys={coupleNames:'couple_names',weddingDate:'wedding_date',weddingVenue:'wedding_venue',weddingTimeZone:'wedding_time_zone',rsvpDeadline:'rsvp_deadline',songCutoff:'song_cutoff',mealOptions:'meal_options',songRequired:'song_required',rsvpOpen:'rsvp_enabled',seatingPublished:'seating_published',seatingDate:'seating_date',weddingDayMode:'wedding_day_mode',defaultLanguage:'default_language'} as const;
 const manageSchema = z.discriminatedUnion('kind',[
     z.object({kind:z.literal('group'),id:uuid.optional(),name:z.string().trim().min(1).max(200),locale:locales,slots:z.number().int().min(0).max(10)}),
     z.object({kind:z.literal('guest'),id:uuid.optional(),groupId:uuid,name:z.string().trim().min(1).max(200),events:z.array(uuid)}),
@@ -132,13 +139,17 @@ const manageSchema = z.discriminatedUnion('kind',[
     z.object({kind:z.literal('seat'),guestId:uuid,tableId:uuid.nullable()}),
     z.object({kind:z.literal('photo'),id:uuid,state:z.enum(['approved','rejected','awaiting'])}),
     z.object({kind:z.literal('publishEvent'),id:uuid,published:z.boolean()}),
-    z.object({kind:z.literal('settings'),seatingPublished:z.boolean(),weddingDay:z.boolean(),seatingDate:z.string().max(100),defaultLanguage:locales}),
+    // Only the keys present are changed; every other setting is left as it is.
+    z.object({kind:z.literal('settings'),values:z.object({coupleNames:z.string().trim().max(120),weddingDate:dateOrEmpty,weddingVenue:z.string().trim().max(300),weddingTimeZone:z.string().max(80).refine(v=>!!validTimeZone(v),'Fuseau horaire invalide.'),rsvpDeadline:dateOrEmpty,songCutoff:z.string().max(40).regex(/^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,3})?(Z|[+-]\d{2}:\d{2}))?$/),mealOptions:z.array(z.string().trim().min(1).max(80)).max(12),songRequired:z.boolean(),rsvpOpen:z.boolean(),seatingPublished:z.boolean(),seatingDate:z.string().max(100),weddingDayMode:z.enum(['auto','on','off']),defaultLanguage:locales}).partial()}),
+    z.object({kind:z.literal('event'),id:uuid.optional(),name:textMap,venue:textMap,startsLocal:z.string().max(16),timeZone:z.string().min(1).max(80),published:z.boolean()}),
+    z.object({kind:z.literal('deleteGuest'),id:uuid}),
   ]);
 export type ManageInput = z.infer<typeof manageSchema>;
 export const manageWedding = createServerFn({method:'POST'}).middleware([requireSupabaseAuth])
   .inputValidator((input:unknown)=>manageSchema.parse(input))
   .handler(async({data,context})=>{
     const c=context.supabase; await assertAdmin(c);
+    let createdId='';
     if(data.kind==='group') {
       const values={display_name:data.name,preferred_language:data.locale,plus_one_slots:data.slots};
       if(data.id) {
@@ -150,6 +161,7 @@ export const manageWedding = createServerFn({method:'POST'}).middleware([require
       if(current.some(s=>s.slot>data.slots && s.state==='registered')) throw new Error('Une place occupée ne peut pas être supprimée.');
       for(let i=1;i<=data.slots;i++) if(!current.some(s=>s.slot===i)) checked(await c.from('wedding_plus_ones').insert({group_id:group.id,slot:i}));
       checked(await c.from('wedding_plus_ones').delete().eq('group_id',group.id).gt('slot',data.slots));
+      createdId=group.id;
     }
     if(data.kind==='guest') {
       const values={name:data.name,group_id:data.groupId};
@@ -158,6 +170,7 @@ export const manageWedding = createServerFn({method:'POST'}).middleware([require
       const existing=checked(await c.from('event_eligibility').select('*').eq('guest_id',guest.id)) ?? [];
       for(const e of existing) if(!data.events.includes(e.event_id)) checked(await c.from('event_eligibility').delete().eq('guest_id',guest.id).eq('event_id',e.event_id));
       for(const eventId of data.events) if(!existing.some(e=>e.event_id===eventId)) checked(await c.from('event_eligibility').insert({guest_id:guest.id,event_id:eventId}));
+      createdId=guest.id;
     }
     if(data.kind==='recipient') {
       const previous=data.id?required(checked(await c.from('invitation_recipients').select('sign_in_email').eq('id',data.id).eq('group_id',data.groupId).single())):null;
@@ -181,9 +194,32 @@ export const manageWedding = createServerFn({method:'POST'}).middleware([require
     if(data.kind==='settings') {
       const current=required(checked(await c.from('wedding_settings').select('values').single())).values;
       const obj=current && typeof current==='object' && !Array.isArray(current)?current:{};
-      checked(await c.from('wedding_settings').update({values:{...obj,seating_published:data.seatingPublished,wedding_day:data.weddingDay,seating_date:data.seatingDate,default_language:data.defaultLanguage}}).eq('id',true));
+      const changes:Record<string,string|boolean|string[]>={};
+      for(const [key,value] of Object.entries(data.values)) if(value!==undefined) changes[settingKeys[key as keyof typeof settingKeys]]=value;
+      // The older manual switch stays in step for anything that still reads it.
+      if(data.values.weddingDayMode) changes['wedding_day']=data.values.weddingDayMode==='on';
+      checked(await c.from('wedding_settings').update({values:{...obj,...changes}}).eq('id',true));
     }
-    return {saved:true};
+    if(data.kind==='event') {
+      const startsAt=data.startsLocal?zonedTimeToInstant(data.startsLocal,data.timeZone):null;
+      if(data.startsLocal&&!startsAt) throw new Error('Date ou fuseau horaire invalide.');
+      if(!validTimeZone(data.timeZone)) throw new Error('Fuseau horaire invalide.');
+      if(!guestText(data.name,'fr')&&!guestText(data.name,'en')) throw new Error('Nom de l’événement requis.');
+      const values={name:data.name,venue:data.venue,starts_at:startsAt,time_zone:data.timeZone,published:data.published};
+      if(data.id) checked(await c.from('wedding_events').update(values).eq('id',data.id));
+      else {
+        // Guests' accounts hold no right to create events; the administrator check above precedes this privileged insert.
+        const {supabaseAdmin}=await import('@/integrations/supabase/client.server');
+        const created=required(checked(await supabaseAdmin.from('wedding_events').insert(values).select('id').single()));
+        return {saved:true,id:created.id};
+      }
+    }
+    if(data.kind==='deleteGuest') {
+      // Removing a registered companion frees the additional place for a new answer.
+      checked(await c.from('wedding_plus_ones').update({state:'unanswered',guest_id:null}).eq('guest_id',data.id));
+      checked(await c.from('wedding_guests').delete().eq('id',data.id));
+    }
+    return {saved:true,id:createdId};
   });
 
 export const prepareMessage = createServerFn({method:'POST'}).middleware([requireSupabaseAuth])
@@ -192,11 +228,29 @@ export const prepareMessage = createServerFn({method:'POST'}).middleware([requir
    const c=context.supabase;await assertAdmin(c);
    const contacts=checked(await c.from('wedding_contacts').select('*').in('group_id',data.groups)) ?? [];
    const recipients=checked(await c.from('invitation_recipients').select('sign_in_email,group_id,preferred_language,revoked_at').in('group_id',data.groups).is('revoked_at',null)) ?? [];
-   const rows=data.kind==='invitation'||data.kind==='reminder' ? recipients.map(r=>({channel:'email',destination:r.sign_in_email,consent_at:null,opted_out:false})) : contacts;
-   const destinations=uniqueDestinations(rows.filter(r=>data.channels.includes(r.channel as 'email'|'whatsapp')).map(r=>({channel:r.channel,destination:r.destination,status:r.channel==='whatsapp'?'skipped':'dry_run',reason:r.channel==='whatsapp'?(r.opted_out?'Désinscrit':!r.consent_at?'Accord absent':'WhatsApp suspendu'):'Simulation : aucun envoi réel'})));
+   // A reminder goes only to groups that still owe an answer, and names what is missing.
+   const missing=new Map<string,string>();
+   if(data.kind==='reminder') {
+     const [guests,eligibility,responses,slots,events]=await Promise.all([c.from('wedding_guests').select('id,name,group_id').in('group_id',data.groups),c.from('event_eligibility').select('*'),c.from('wedding_responses').select('guest_id,event_id,attending,group_id').in('group_id',data.groups),c.from('wedding_plus_ones').select('group_id,state,guest_id').in('group_id',data.groups),c.from('wedding_events').select('id,name')]);
+     const allSlots=checked(slots)??[],allGuests=checked(guests)??[];
+     for(const groupId of data.groups) {
+       const groupSlots=allSlots.filter(s=>s.group_id===groupId);
+       const members=allGuests.filter(g=>g.group_id===groupId&&!groupSlots.some(s=>s.guest_id===g.id&&s.state==='declined'));
+       const eligible=(checked(eligibility)??[]).filter(e=>members.some(g=>g.id===e.guest_id));
+       const replies=(checked(responses)??[]).filter(r=>r.group_id===groupId);
+       if(groupState(eligible,replies,groupSlots)==='complete') continue;
+       const open=missingReplies(eligible,replies,groupSlots);
+       const lines=open.unanswered.map(e=>`${members.find(g=>g.id===e.guest_id)?.name??''} (${guestText((checked(events)??[]).find(v=>v.id===e.event_id)?.name,'fr')})`);
+       if(open.openSlots) lines.push(`${open.openSlots} place(s) supplémentaire(s)`);
+       if(lines.length) missing.set(groupId,lines.join(', '));
+     }
+   }
+   const personal=data.kind==='invitation'||data.kind==='reminder';
+   const rows=personal ? recipients.filter(r=>data.kind!=='reminder'||missing.has(r.group_id)).map(r=>({channel:'email',destination:r.sign_in_email,consent_at:null,opted_out:false,detail:data.kind==='reminder'?`Manque : ${missing.get(r.group_id)}`:'Lien personnel ajouté à l’envoi'})) : contacts.map(r=>({...r,detail:''}));
+   const destinations=uniqueDestinations(rows.filter(r=>data.channels.includes(r.channel as 'email'|'whatsapp')).map(r=>({channel:r.channel,destination:r.destination,status:r.channel==='whatsapp'?'skipped':'dry_run',reason:[r.channel==='whatsapp'?(r.opted_out?'Désinscrit':!r.consent_at?'Accord absent':'WhatsApp suspendu'):'Simulation : aucun envoi réel',r.detail].filter(Boolean).join(' · ')})));
    if(data.record) {
      const send=required(checked(await c.from('wedding_sends').insert({subject:data.subject,body:data.body,kind:data.kind,group_ids:data.groups,channels:data.channels,dry_run:true}).select().single()));
-     checked(await c.from('wedding_deliveries').insert(destinations.map(d=>({...d,status:d.status as 'dry_run'|'skipped',send_id:send.id}))));
+     if(destinations.length) checked(await c.from('wedding_deliveries').insert(destinations.map(d=>({...d,status:d.status as 'dry_run'|'skipped',send_id:send.id}))));
    }
    return {destinations,subject:data.subject,body:data.body,dryRun:true};
  });
