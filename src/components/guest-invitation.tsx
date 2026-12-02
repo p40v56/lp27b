@@ -187,9 +187,10 @@ export function PrivateInvitation({
   const extraSections = data.sections.filter(
     (s) => !["welcome", "travel", "privacy"].includes(s.slug),
   );
-  // "Travel and stay" shows once the administrators filled it in, or wrote the older free text.
+  // "Travel and stay" shows once the administrators filled it in; until they save it once,
+  // the older free text of the Content tab stands in.
   const travelText = data.sections.find((s) => s.slug === "travel");
-  const showTravel = hasTravel(data.travel) || !!travelText;
+  const showTravel = hasTravel(data.travel) || (!data.travel.saved && !!travelText);
   const menu: [string, string][] = [
     ["itinerary", copy.itinerary],
     ["replies", copy.replies],

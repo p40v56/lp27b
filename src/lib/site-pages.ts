@@ -60,7 +60,9 @@ const filePattern = /^(programme|travel|dresscode)\/[0-9a-f-]{36}$/;
 export const isSiteFile = (value: string) => filePattern.test(value);
 export const validPageId = (value: string) => idPattern.test(value);
 export const validTravelImage = (value: string) =>
-  value === "" || (/^travel\//.test(value) && isSiteFile(value));
+  value === "" ||
+  /^art:(church|toast|chateau|tiramisu|dance)$/.test(value) ||
+  (/^travel\//.test(value) && isSiteFile(value));
 export const validDressImage = (value: string) =>
   value === "art:dresscode" || (/^dresscode\//.test(value) && isSiteFile(value));
 export const validStanding = (value: string): value is Standing | "" =>
@@ -180,31 +182,71 @@ export function hasTravel(travel: Travel) {
   );
 }
 
-/** The two places every wedding day has, proposed to the administrators as a start. */
+/**
+ * An example page, proposed to the administrators as a start: the two places of
+ * the day and four lodgings showing what each field looks like. Everything in it
+ * is invented and meant to be replaced; it holds no real name, address or price,
+ * and guests never see it unless the administrators save it.
+ */
 export function travelTemplate(): Travel {
+  const stay = (id: string, name: string, values: Partial<Stay>): Stay => ({
+    id,
+    name,
+    image: "",
+    website: "",
+    address: "",
+    standing: "",
+    price: "",
+    rooms: "",
+    notes: {},
+    ...values,
+  });
   return {
-    intro: {},
+    intro: {
+      fr: "Tout se passe à quelques minutes de route. Voici les <b>lieux de la journée</b> et nos adresses préférées pour dormir sur place.",
+    },
     places: [
       {
         id: "eglise",
         name: { fr: "L’église", en: "The church", ar: "الكنيسة", "ar-Latn": "El knise" },
-        address: "",
-        schedule: {},
-        parking: {},
+        address: "Place de l’Église, 00000 Votre ville",
+        schedule: { fr: "Cérémonie à 16h30, portes ouvertes dès 16h" },
+        parking: { fr: "Parking gratuit de 40 places à 100 m" },
         notes: {},
-        image: "",
+        image: "art:church",
       },
       {
         id: "chateau",
         name: { fr: "Le château", en: "The château", ar: "القصر", "ar-Latn": "El 2aser" },
-        address: "",
-        schedule: {},
-        parking: {},
-        notes: {},
-        image: "",
+        address: "Allée du Château, 00000 Votre ville",
+        schedule: { fr: "Cocktail à 18h30, fin de soirée à 4h" },
+        parking: { fr: "Parking surveillé dans le parc" },
+        notes: { fr: "Navette retour vers les hôtels à <b>1h</b> et <b>3h</b>." },
+        image: "art:chateau",
       },
     ],
-    stays: [],
+    stays: [
+      stay("exemple-hotel", "Hôtel du Parc", {
+        standing: "luxe",
+        price: "220 €",
+        rooms: "12 chambres",
+        website: "https://www.example.com",
+        address: "2 rue du Parc, 00000 Votre ville",
+        notes: { fr: "Code « MARIAGE » pour le tarif préférentiel." },
+      }),
+      stay("exemple-auberge", "Auberge des Roches", {
+        standing: "elevated",
+        price: "140 €",
+        rooms: "8",
+        website: "https://www.example.com",
+      }),
+      stay("exemple-gite", "Gîte du Moulin", {
+        standing: "standard",
+        price: "85 €",
+        address: "Chemin du Moulin, 00000 Votre ville",
+      }),
+      stay("exemple-chambres", "Chambres d’hôtes Les Tilleuls", {}),
+    ],
   };
 }
 

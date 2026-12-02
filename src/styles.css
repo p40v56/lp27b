@@ -461,3 +461,5 @@
 /* The dress code: the words, then the illustration underneath. */
 .dress-text { max-width: 46rem; margin-top: 24px; font-size: 17px; line-height: 1.75; overflow-wrap: anywhere; }
 .dress-art { display: block; width: 100%; max-width: 900px; height: auto; margin: 36px auto 0; }
+/* A drawing of the site used as a place's picture is shown whole, not cropped like a photo. */
+.travel-photo[data-drawing="true"] { object-fit: contain; padding: 14px 14px 0; }

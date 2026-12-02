@@ -4,6 +4,7 @@ import {
   defaultDressCode,
   readDressCode,
   readTravel,
+  travelTemplate,
   validDressImage,
   validTravelImage,
   validWebsite,
@@ -159,6 +160,8 @@ describe("Travel and stay", () => {
     expect(validWebsite("hotel-exemple.fr")).toBe(false);
     expect(validTravelImage("travel/123e4567-e89b-42d3-a456-426614174000")).toBe(true);
     expect(validTravelImage("photos/123e4567-e89b-42d3-a456-426614174000")).toBe(false);
+    expect(validTravelImage("art:church")).toBe(true);
+    expect(validTravelImage("art:dresscode")).toBe(false);
     expect(validDressImage("art:dresscode")).toBe(true);
     expect(validDressImage("travel/123e4567-e89b-42d3-a456-426614174000")).toBe(false);
   });
@@ -172,6 +175,7 @@ describe("Travel and stay", () => {
         locale="fr"
         fallback="fr"
         travel={{
+          saved: true,
           intro: { fr: "Tout se passe à <b>Nainville</b>." },
           places: [
             {
@@ -237,16 +241,25 @@ describe("Travel and stay", () => {
     expect(cottage.querySelector(".standing-badge, img")).toBeNull();
   });
 
-  const management = (settings: Record<string, unknown>) =>
-    ({ settings, programmeImages: {} }) as unknown as ManagementData;
+  const management = (settings: Record<string, unknown>, sections: unknown[] = []) =>
+    ({ settings, programmeImages: {}, sections }) as unknown as ManagementData;
 
   it("lets the administrators describe a lodging and saves the whole page", () => {
     const save = vi.fn().mockResolvedValue(true);
     vi.spyOn(crypto, "randomUUID").mockReturnValue("123e4567-e89b-42d3-a456-426614174000");
+    vi.spyOn(window, "confirm").mockReturnValue(true);
     render(<TravelManager data={management({})} act={save} busy={false} />);
-    // The church and the château are proposed as a start.
+    // An example page is proposed as a start, and says so; nothing of it is saved yet.
+    expect(screen.getByText("exemples inventés")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "L’église" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Le château" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Hôtel du Parc/ })).toBeInTheDocument();
+    expect(save).not.toHaveBeenCalled();
+    // The examples are cleared here, to start from the two places alone.
+    for (const name of [/Hôtel du Parc/, /Auberge des Roches/, /Gîte du Moulin/, /Les Tilleuls/]) {
+      fireEvent.click(screen.getByRole("button", { name }));
+      fireEvent.click(screen.getByRole("button", { name: "Supprimer cet hébergement" }));
+    }
     fireEvent.change(screen.getByLabelText("Parking"), {
       target: { value: "Parking gratuit devant l’église" },
     });
@@ -284,6 +297,49 @@ describe("Travel and stay", () => {
         notes: {},
       },
     ]);
+  });
+});
+
+describe("Example travel page", () => {
+  it("holds no real name of the wedding, and survives being saved as it is", () => {
+    const example = travelTemplate();
+    expect(JSON.stringify(example)).not.toMatch(/Nainville|Vizioz|Philippe|L[ée]a|2027/);
+    expect(example.places.map((p) => p.image)).toEqual(["art:church", "art:chateau"]);
+    expect(example.stays.map((s) => s.standing)).toEqual(["luxe", "elevated", "standard", ""]);
+    // Nothing is dropped when it is read back the way a saved page is.
+    expect(readTravel({ travel: example })).toEqual(example);
+  });
+});
+
+describe("Travel page and the older free text", () => {
+  it("carries the text of the Content tab into the introduction, to be edited in one place", () => {
+    const save = vi.fn().mockResolvedValue(true);
+    render(
+      <TravelManager
+        data={
+          {
+            settings: {},
+            programmeImages: {},
+            sections: [
+              {
+                id: "s1",
+                slug: "travel",
+                title: { fr: "Venir" },
+                body: { fr: "Navette à 15h <gare>" },
+              },
+            ],
+          } as unknown as ManagementData
+        }
+        act={save}
+        busy={false}
+      />,
+    );
+    expect(screen.getByText(/pas encore été enregistrée/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Enregistrer la page" }));
+    const sent = save.mock.calls[0]?.[0] as { intro: Record<string, string> };
+    // The example introduction comes first, the couple's own older text after it.
+    expect(sent.intro["fr"]).toMatch(/^Tout se passe à quelques minutes/);
+    expect(sent.intro["fr"]).toMatch(/\n\nNavette à 15h &lt;gare&gt;$/);
   });
 });
 

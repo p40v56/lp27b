@@ -94,7 +94,7 @@ function invitation(
     groupMessage: "",
     noMealEvents: [],
     songEvents: [],
-    travel: { intro: {}, places: [], stays: [] },
+    travel: { saved: false, intro: {}, places: [], stays: [] },
     dressCode: null,
     settings: {
       seatingPublished: true,

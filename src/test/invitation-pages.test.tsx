@@ -66,7 +66,7 @@ const invitation = {
   groupMessage: "",
   noMealEvents: [],
   songEvents: [],
-  travel: { intro: {}, places: [], stays: [] },
+  travel: { saved: false, intro: {}, places: [], stays: [] },
   dressCode: null,
   settings: {
     seatingPublished: false,
@@ -202,6 +202,7 @@ describe("Guest space, one page per section", () => {
       ...space,
       dressCode: { body: { fr: "Tenue de <b>soirée</b>." }, images: [] },
       travel: {
+        saved: true,
         intro: {},
         places: [],
         stays: [
@@ -242,6 +243,47 @@ describe("Guest space, one page per section", () => {
     fireEvent.click(link("Venir et séjourner"));
     expect(await screen.findByRole("heading", { name: "Hôtel du Parc" })).toBeInTheDocument();
     expect(screen.getByText("Standard")).toBeInTheDocument();
+  });
+
+  it("shows the older free text only until the travel page is saved once", async () => {
+    const sections = [
+      { id: "s1", slug: "travel", title: { fr: "Venir" }, body: { fr: "Ancien texte libre" } },
+    ];
+    const before = { ...space, sections } as unknown as InvitationData;
+    const first = page(<PrivateInvitation data={before} view="space" />);
+    fireEvent.click(link("Venir et séjourner"));
+    expect(await screen.findByText("Ancien texte libre")).toBeInTheDocument();
+    first.unmount();
+    window.location.hash = "";
+
+    // Saved with one lodging: the cards replace the older text.
+    const after = {
+      ...space,
+      sections,
+      travel: {
+        saved: true,
+        intro: {},
+        places: [],
+        stays: [
+          {
+            id: "gite",
+            name: "Gîte du Moulin",
+            image: "",
+            imageUrl: "",
+            website: "",
+            address: "",
+            standing: "",
+            price: "",
+            rooms: "",
+            notes: {},
+          },
+        ],
+      },
+    } as unknown as InvitationData;
+    page(<PrivateInvitation data={after} view="space" />);
+    fireEvent.click(link("Venir et séjourner"));
+    expect(await screen.findByRole("heading", { name: "Gîte du Moulin" })).toBeInTheDocument();
+    expect(screen.queryByText("Ancien texte libre")).toBeNull();
   });
 
   it("opens the page named in the address, as the table QR code does", async () => {

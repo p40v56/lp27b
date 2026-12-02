@@ -12,10 +12,13 @@ import { guestCopy } from "@/lib/guest-copy";
 import { guestText, mapsUrl } from "@/lib/wedding-rules";
 import type { LocalText } from "@/lib/programme";
 import type { Place, Standing, Stay } from "@/lib/site-pages";
+import { artUrl } from "@/lib/programme-art";
 import type { WeddingLocale } from "@/lib/wedding-copy";
 import dressCodeArt from "@/assets/dress-code.webp";
 
 export type GuestTravel = {
+  /** False until the administrators saved this page: the older free text stands in until then. */
+  saved: boolean;
   intro: LocalText;
   places: (Place & { imageUrl: string })[];
   stays: (Stay & { imageUrl: string })[];
@@ -39,6 +42,11 @@ export function StandingBadge({ standing }: { standing: Standing }) {
   );
 }
 
+/** An imported photo, or one of the site's own drawings. */
+function pictureOf(item: { image: string; imageUrl: string }) {
+  return item.imageUrl || artUrl(item.image);
+}
+
 function hostname(website: string) {
   try {
     return new URL(website).hostname.replace(/^www\./, "");
@@ -58,7 +66,7 @@ export function TravelSection({
   fallback,
 }: {
   travel: GuestTravel;
-  /** The free text written before this page existed, shown when no introduction replaces it. */
+  /** The free text written before this page existed, shown until the page is saved once. */
   legacy: string;
   locale: WeddingLocale;
   fallback: WeddingLocale;
@@ -74,6 +82,7 @@ export function TravelSection({
           <RichText value={intro} />
         </p>
       ) : (
+        !travel.saved &&
         legacy && <p className="mt-5 max-w-3xl whitespace-pre-wrap leading-7">{legacy}</p>
       )}
 
@@ -85,8 +94,14 @@ export function TravelSection({
               const route = mapsUrl(place.address);
               return (
                 <article key={place.id} className="travel-card">
-                  {place.imageUrl && (
-                    <img src={place.imageUrl} alt="" loading="lazy" className="travel-photo" />
+                  {pictureOf(place) && (
+                    <img
+                      src={pictureOf(place)}
+                      alt=""
+                      loading="lazy"
+                      className="travel-photo"
+                      data-drawing={place.image.startsWith("art:")}
+                    />
                   )}
                   <div className="travel-card-body">
                     <h4 className="font-display text-2xl">{text(place.name)}</h4>
@@ -144,8 +159,14 @@ export function TravelSection({
               const route = mapsUrl(stay.address);
               return (
                 <article key={stay.id} className="travel-card">
-                  {stay.imageUrl && (
-                    <img src={stay.imageUrl} alt="" loading="lazy" className="travel-photo" />
+                  {pictureOf(stay) && (
+                    <img
+                      src={pictureOf(stay)}
+                      alt=""
+                      loading="lazy"
+                      className="travel-photo"
+                      data-drawing={stay.image.startsWith("art:")}
+                    />
                   )}
                   <div className="travel-card-body">
                     <div className="flex flex-wrap items-center justify-between gap-2">

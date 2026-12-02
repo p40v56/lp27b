@@ -14,8 +14,10 @@ import {
   standingMarks,
 } from "./guest-pages";
 import { guestText } from "@/lib/wedding-rules";
+import { writeRich } from "@/lib/rich-text";
 import { readSettings } from "@/lib/wedding-settings";
 import { programmeImageLimit } from "@/lib/programme";
+import { artUrl } from "@/lib/programme-art";
 import {
   dressImageLimit,
   pageTextLimit,
@@ -213,7 +215,23 @@ export function TravelManager({ data, act, busy }: Props) {
   const settings = readSettings(data.settings);
   const saved = useMemo(() => readTravel(data.settings), [data.settings]);
   const neverSaved = !Reflect.has(Object(data.settings), "travel");
-  const [travel, setTravel] = useState<Travel>(() => (neverSaved ? travelTemplate() : saved));
+  // The free text written earlier in the Content tab becomes this page's introduction,
+  // so that there is a single place to edit it.
+  const legacy = data.sections.find((s) => s.slug === "travel");
+  const carried = neverSaved && languages.some((l) => guestText(legacy?.body, l.value, ""));
+  const [travel, setTravel] = useState<Travel>(() => {
+    if (!neverSaved) return saved;
+    const example = travelTemplate();
+    const intro = { ...example.intro };
+    for (const { value } of languages) {
+      const locale = value as WeddingLocale;
+      const old = guestText(legacy?.body, locale, "");
+      if (!old) continue;
+      const kept = writeRich([{ text: old, bold: false, italic: false, underline: false }]);
+      intro[locale] = intro[locale] ? `${intro[locale]}\n\n${kept}` : kept;
+    }
+    return { ...example, intro };
+  });
   const [locale, setLocale] = useState<WeddingLocale>("fr");
   const [placeId, setPlaceId] = useState(() => travel.places[0]?.id ?? "");
   const [stayId, setStayId] = useState(() => travel.stays[0]?.id ?? "");
@@ -292,6 +310,16 @@ export function TravelManager({ data, act, busy }: Props) {
         Les lieux de la journée et les hébergements conseillés. Chaque champ est facultatif : ce qui
         reste vide n’apparaît pas chez les invités.
       </p>
+      {neverSaved && (
+        <p className="mt-4 max-w-3xl border-l-2 border-stationery-gold pl-4 text-sm">
+          Cette page n’a pas encore été enregistrée. Elle est pré-remplie avec des{" "}
+          <strong>exemples inventés</strong> (lieux, hôtels, prix, sites web) pour partir d’une base
+          : remplacez-les par vos informations
+          {carried ? ". Votre ancien texte libre est repris à la fin de l’introduction" : ""}. Les
+          invités ne voient rien de ces exemples tant que vous n’avez pas cliqué « Enregistrer la
+          page ».
+        </p>
+      )}
       <div className="mt-6 grid max-w-xs gap-2 text-sm">
         <span>Langue des textes</span>
         <Choice
@@ -379,7 +407,7 @@ export function TravelManager({ data, act, busy }: Props) {
             </div>
             <PhotoField
               label="Photo du lieu"
-              url={pictures.urls[place.image] ?? ""}
+              url={pictures.urls[place.image] ?? artUrl(place.image)}
               busy={pictures.busy}
               onImport={async (file) => {
                 const path = await pictures.importPicture(file);
@@ -496,7 +524,7 @@ export function TravelManager({ data, act, busy }: Props) {
             </div>
             <PhotoField
               label="Photo de l’hébergement"
-              url={pictures.urls[stay.image] ?? ""}
+              url={pictures.urls[stay.image] ?? artUrl(stay.image)}
               busy={pictures.busy}
               onImport={async (file) => {
                 const path = await pictures.importPicture(file);
@@ -551,6 +579,7 @@ export function TravelManager({ data, act, busy }: Props) {
       >
         <TravelSection
           travel={{
+            saved: true,
             intro: toSave.intro,
             places: toSave.places.map((p) => ({ ...p, imageUrl: pictures.urls[p.image] ?? "" })),
             stays: toSave.stays.map((s) => ({ ...s, imageUrl: pictures.urls[s.image] ?? "" })),
