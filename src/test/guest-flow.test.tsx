@@ -5,6 +5,7 @@ import type { ReactNode } from "react";
 import { GroupRsvp } from "@/components/group-rsvp";
 import { Seating } from "@/components/seating-plan";
 import { PrivatePostcard } from "@/components/private-postcard";
+import { Memories } from "@/components/guest-memories";
 import type { InvitationData } from "@/lib/wedding.functions";
 
 const calls = vi.hoisted(() => ({
@@ -13,6 +14,8 @@ const calls = vi.hoisted(() => ({
   plusOne: vi.fn(),
   details: vi.fn(),
   search: vi.fn(),
+  note: vi.fn(),
+  upload: vi.fn(),
 }));
 vi.stubGlobal(
   "ResizeObserver",
@@ -28,6 +31,8 @@ vi.mock("@/lib/wedding.functions", () => ({
   saveGuestResponse: calls.response,
   savePlusOne: calls.plusOne,
   updateGuestDetails: calls.details,
+  shareMemoryNote: calls.note,
+  uploadWeddingPhoto: calls.upload,
 }));
 vi.mock("@/lib/spotify.functions", () => ({ spotifyTrackSearch: calls.search }));
 
@@ -175,11 +180,46 @@ describe("Reply with the song promise", () => {
     );
   });
 
-  it("requires an answer for every invited event before saving", () => {
+  it("asks for an answer when nothing was chosen for anyone", async () => {
     page(<GroupRsvp data={invitation()} locale="en" />);
-    fireEvent.click(screen.getAllByRole("button", { name: "Save my reply" })[0] as HTMLElement);
-    expect(screen.getByText("Choose yes or no for each event.")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Save my reply" }));
+    expect(await screen.findByText("Choose yes or no for each event.")).toBeInTheDocument();
     expect(calls.response).not.toHaveBeenCalled();
+  });
+
+  it("saves every row that was answered with one button and leaves the others alone", async () => {
+    calls.contact.mockResolvedValue(true);
+    calls.response.mockResolvedValue({ conflict: false, current: { version: 1 } });
+    page(<GroupRsvp data={invitation()} locale="en" />);
+    fireEvent.click(screen.getByRole("button", { name: "I will attend — Camille Exemple" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save my reply" }));
+    expect(await screen.findByText("Your reply has been saved.")).toBeInTheDocument();
+    expect(calls.response).toHaveBeenCalledTimes(1);
+    expect(calls.response.mock.calls[0]?.[0].data).toMatchObject({
+      guestId: camille,
+      attending: true,
+    });
+    expect(calls.contact).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the dish in each person's row and opens it once they are coming", () => {
+    page(<GroupRsvp data={invitation({}, { mealOptions: ["Fish", "Vegetarian"] })} locale="en" />);
+    const dish = screen.getByRole("combobox", { name: "Meal choice — Camille Exemple" });
+    expect(dish).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "I will attend — Camille Exemple" }));
+    expect(screen.getByRole("combobox", { name: "Meal choice — Camille Exemple" })).toBeEnabled();
+    expect(screen.getByRole("combobox", { name: "Meal choice — Alex Exemple" })).toBeDisabled();
+  });
+
+  it("says replies open soon when no event is published for the group", () => {
+    page(<GroupRsvp data={invitation({ events: [], eligibility: [] })} locale="en" />);
+    expect(screen.getAllByText("Replies will open soon.")).toHaveLength(2);
+    expect(screen.queryByRole("button", { name: /I will attend/ })).toBeNull();
+  });
+
+  it("shows the updates reminder once, with no separate contact section", () => {
+    page(<GroupRsvp data={invitation()} locale="en" />);
+    expect(screen.getAllByText(/We'll send wedding updates only to/)).toHaveLength(1);
   });
 
   it("shows both values and lets the second recipient choose when answers clash", async () => {
@@ -189,10 +229,8 @@ describe("Reply with the song promise", () => {
       current: { version: 4, attending: false, meal: "", dietary: "" },
     });
     page(<GroupRsvp data={invitation()} locale="en" />);
-    const attend = screen.getByRole("button", { name: "I will attend — Camille Exemple" });
-    fireEvent.click(attend);
-    const form = attend.closest("form") as HTMLElement;
-    fireEvent.click(within(form).getByRole("button", { name: "Save my reply" }));
+    fireEvent.click(screen.getByRole("button", { name: "I will attend — Camille Exemple" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save my reply" }));
     const dialog = await screen.findByRole("dialog");
     expect(within(dialog).getByText("Another recipient changed this reply.")).toBeInTheDocument();
     expect(within(dialog).getByText("Not attending")).toBeInTheDocument();
@@ -300,5 +338,65 @@ describe("Private postcard", () => {
     );
     fireEvent.click(screen.getByRole("button", { name: "Find my table" }));
     expect(find).toHaveBeenCalledOnce();
+  });
+});
+
+describe("A memory together", () => {
+  const memory = (id: string, path: string, caption: string) => ({
+    id,
+    group_id: group,
+    uploader_id: "viewer",
+    storage_path: path,
+    caption,
+    state: "awaiting",
+    created_at: "2030-01-01T00:00:00Z",
+    url: "https://files.example/" + id,
+  });
+
+  it("sends an anecdote and several photos in one go", async () => {
+    calls.note.mockResolvedValue({ saved: true });
+    calls.upload.mockResolvedValue({ saved: true });
+    const { container } = page(<Memories data={invitation()} locale="en" />);
+    fireEvent.change(screen.getByLabelText("Your memory or anecdote"), {
+      target: { value: "That night in Beirut" },
+    });
+    const files = [
+      new File(["a"], "one.jpg", { type: "image/jpeg" }),
+      new File(["b"], "two.png", { type: "image/png" }),
+    ];
+    fireEvent.change(container.querySelector('input[type="file"]') as HTMLElement, {
+      target: { files },
+    });
+    expect(screen.getByText("one.jpg")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Share" }));
+    expect(await screen.findByText("Thank you, we have it.")).toBeInTheDocument();
+    expect(calls.note).toHaveBeenCalledExactlyOnceWith({
+      data: { groupId: group, text: "That night in Beirut" },
+    });
+    expect(calls.upload).toHaveBeenCalledTimes(2);
+    expect(calls.upload.mock.calls.map((call) => call[0].data.type)).toEqual([
+      "image/jpeg",
+      "image/png",
+    ]);
+  });
+
+  it("refuses a file that is not a photo", () => {
+    const { container } = page(<Memories data={invitation()} locale="en" />);
+    fireEvent.change(container.querySelector('input[type="file"]') as HTMLElement, {
+      target: { files: [new File(["x"], "notes.pdf", { type: "application/pdf" })] },
+    });
+    expect(screen.getByText("Choose a JPEG, PNG or WebP photo up to 15 MB.")).toBeInTheDocument();
+    expect(screen.queryByText("notes.pdf")).toBeNull();
+  });
+
+  it("shows the group its own anecdotes and photos", () => {
+    const photos = [
+      memory("n1", "notes/" + group + "/n1.txt", "We met at the lake"),
+      memory("p1", "photos/" + group + "/p1", ""),
+    ];
+    const { container } = page(<Memories data={invitation({ photos })} locale="en" />);
+    expect(screen.getByText("We met at the lake")).toBeInTheDocument();
+    expect(container.querySelectorAll(".memory-photo img")).toHaveLength(1);
+    expect(screen.queryByText(/awaiting approval/i)).toBeNull();
   });
 });

@@ -54,7 +54,8 @@ export const guestInvitation = createServerFn({method:'POST'}).middleware([requi
       client.from('wedding_plus_ones').select('*').eq('group_id',id),
       client.from('wedding_sections').select('*').eq('published',true).order('position'),
       client.from('wedding_tables').select('*'),client.from('wedding_seats').select('*'),
-      client.from('wedding_photos').select('*').order('created_at',{ascending:false}),
+      // A group sees only what it shared itself, never another group's memories.
+      client.from('wedding_photos').select('*').eq('group_id',id).order('created_at',{ascending:false}),
     ]);
     const ownGuests=checked(guests) ?? [];
     const ownEligibility=(checked(eligibility) ?? []).filter(e=>ownGuests.some(g=>g.id===e.guest_id));
@@ -259,7 +260,7 @@ export const prepareMessage = createServerFn({method:'POST'}).middleware([requir
  });
 
 export const uploadWeddingPhoto=createServerFn({method:'POST'}).middleware([requireSupabaseAuth])
- .inputValidator((input:unknown)=>z.object({groupId:uuid,type:z.enum(['image/jpeg','image/png','image/webp']),base64:z.string().max(21*1024*1024),caption:z.string().max(500)}).parse(input))
+ .inputValidator((input:unknown)=>z.object({groupId:uuid,type:z.enum(['image/jpeg','image/png','image/webp']),base64:z.string().max(21*1024*1024),caption:z.string().max(2000)}).parse(input))
  .handler(async({data,context})=>{
    await assertGroup(context.supabase,data.groupId);
    const bytes=Uint8Array.from(atob(data.base64),c=>c.charCodeAt(0));
@@ -272,6 +273,20 @@ export const uploadWeddingPhoto=createServerFn({method:'POST'}).middleware([requ
    const path=`photos/${data.groupId}/${crypto.randomUUID()}`;
    checked(await supabaseAdmin.storage.from('wedding-private').upload(path,bytes,{contentType:data.type}));
    const row=await supabaseAdmin.from('wedding_photos').insert({group_id:data.groupId,uploader_id:context.userId,storage_path:path,caption:data.caption});
+   if(row.error) { await supabaseAdmin.storage.from('wedding-private').remove([path]);throw new Error(row.error.message); }
+   return {saved:true};
+ });
+
+// A written memory or anecdote, kept beside the group's photos: the text is the caption,
+// and a small text file holds the same words so every row keeps a stored file.
+export const shareMemoryNote=createServerFn({method:'POST'}).middleware([requireSupabaseAuth])
+ .inputValidator((input:unknown)=>z.object({groupId:uuid,text:z.string().trim().min(1).max(2000)}).parse(input))
+ .handler(async({data,context})=>{
+   await assertGroup(context.supabase,data.groupId);
+   const {supabaseAdmin}=await import('@/integrations/supabase/client.server');
+   const path=`notes/${data.groupId}/${crypto.randomUUID()}.txt`;
+   checked(await supabaseAdmin.storage.from('wedding-private').upload(path,new TextEncoder().encode(data.text),{contentType:'text/plain; charset=utf-8'}));
+   const row=await supabaseAdmin.from('wedding_photos').insert({group_id:data.groupId,uploader_id:context.userId,storage_path:path,caption:data.text});
    if(row.error) { await supabaseAdmin.storage.from('wedding-private').remove([path]);throw new Error(row.error.message); }
    return {saved:true};
  });

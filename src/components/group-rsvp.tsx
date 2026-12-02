@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useImperativeHandle, useRef, useState, type FormEvent, type Ref } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { useQueryClient } from "@tanstack/react-query";
 import { Plus, Check, UserRound, X } from "lucide-react";
@@ -23,6 +23,9 @@ import type { WeddingLocale } from "@/lib/wedding-copy";
 type Guest = InvitationData["guests"][number];
 type SavedReply = { version: number; attending: boolean; meal: string; dietary: string };
 type Conflict = { eventId: string; saved: SavedReply };
+/** What saving one person's row came to. A row nobody touched is skipped, not an error. */
+type Outcome = "saved" | "skipped" | "invalid" | "conflict" | "error";
+type PersonHandle = { save: () => Promise<Outcome> };
 
 const callingCodes = ["+33", "+44", "+961"];
 
@@ -45,15 +48,22 @@ function savedReply(value: unknown): SavedReply {
   };
 }
 
+/**
+ * The group's reply, laid out as one table: a row per person with presence,
+ * contact details and dish, and a single button that saves every row touched.
+ */
 export function GroupRsvp({ data, locale }: { data: InvitationData; locale: WeddingLocale }) {
   const c = invitationDesignCopy[locale];
   const copy = guestCopy[locale];
   const cache = useQueryClient();
   const save = useServerFn(savePlusOne);
+  const people = useRef(new Map<string, PersonHandle>());
   const [adding, setAdding] = useState(false);
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [message, setMessage] = useState("");
+  const open = data.settings.rsvpOpen;
   const slots = availableCompanionSlots(data.slots, data.group.plus_one_slots);
   const active = data.guests
     .filter(
@@ -66,6 +76,28 @@ export function GroupRsvp({ data, locale }: { data: InvitationData; locale: Wedd
         Number(a.is_plus_one) - Number(b.is_plus_one) ||
         a.name.localeCompare(b.name),
     );
+
+  async function saveAll(e: FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setMessage("");
+    const outcomes: Outcome[] = [];
+    try {
+      for (const guest of active) {
+        const outcome = (await people.current.get(guest.id)?.save()) ?? "skipped";
+        outcomes.push(outcome);
+        // A clash needs this person's decision before anything else is sent.
+        if (outcome === "conflict") break;
+      }
+    } finally {
+      await cache.invalidateQueries({ queryKey: ["guest-invitation"] });
+      setBusy(false);
+    }
+    if (outcomes.every((outcome) => outcome === "skipped")) setMessage(c.choose);
+    else if (outcomes.every((outcome) => outcome === "saved" || outcome === "skipped"))
+      setMessage(copy.saved);
+    else if (!outcomes.includes("conflict")) setMessage(copy.checkRows);
+  }
 
   async function add(e: FormEvent) {
     e.preventDefault();
@@ -111,17 +143,47 @@ export function GroupRsvp({ data, locale }: { data: InvitationData; locale: Wedd
     <section id="replies" className="wedding-section scroll-mt-24">
       <p className="section-kicker">RSVP · {data.group.display_name}</p>
       <h2 className="font-display text-4xl sm:text-5xl">{c.party}</h2>
-      {!data.settings.rsvpOpen && (
+      <p className="mt-4 max-w-3xl text-sm leading-6 text-muted-foreground">{copy.notice}</p>
+      {!open && (
         <p role="status" className="mt-4 border-l-2 border-stationery-gold pl-4 text-sm">
           {copy.closed}
         </p>
       )}
-      <div className="guest-roster">
-        {active.map((g) => (
-          <PersonReply key={g.id} guest={g} data={data} locale={locale} />
-        ))}
-      </div>
-      {slots.length > 0 && data.settings.rsvpOpen && (
+      <form onSubmit={saveAll} noValidate>
+        <div className="guest-roster-heading" aria-hidden="true">
+          <span>
+            {c.firstName} / {c.lastName}
+          </span>
+          <span>{copy.email}</span>
+          <span>{copy.whatsapp}</span>
+          <span>{copy.meal}</span>
+        </div>
+        <div className="guest-roster">
+          {active.map((g) => (
+            <PersonReply
+              key={g.id}
+              guest={g}
+              data={data}
+              locale={locale}
+              ref={(handle) => {
+                if (handle) people.current.set(g.id, handle);
+                else people.current.delete(g.id);
+              }}
+            />
+          ))}
+        </div>
+        <div className="guest-save">
+          <Button disabled={busy || !open} className="h-12 px-8">
+            {busy ? copy.pending : copy.save}
+          </Button>
+          {message && (
+            <p role="status" className="text-sm">
+              {message}
+            </p>
+          )}
+        </div>
+      </form>
+      {slots.length > 0 && open && (
         <div className="companion-band">
           <div>
             <p className="font-display text-2xl">{c.extra}</p>
@@ -184,10 +246,12 @@ function PersonReply({
   guest,
   data,
   locale,
+  ref,
 }: {
   guest: Guest;
   data: InvitationData;
   locale: WeddingLocale;
+  ref: Ref<PersonHandle>;
 }) {
   const c = invitationDesignCopy[locale];
   const copy = guestCopy[locale];
@@ -203,7 +267,6 @@ function PersonReply({
   const [whatsapp, setWhatsapp] = useState(guest.whatsapp);
   const [code, setCode] = useState(locale === "en" ? "+44" : locale === "fr" ? "+33" : "+961");
   const [consent, setConsent] = useState(!!guest.whatsapp);
-  const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [conflict, setConflict] = useState<Conflict | null>(null);
   const events = data.events.filter((e) =>
@@ -220,7 +283,7 @@ function PersonReply({
   const [dietary, setDietary] = useState<Record<string, string>>(() =>
     Object.fromEntries(events.map((e) => [e.id, reply(e.id)?.dietary ?? ""])),
   );
-  const attendingAny = events.some((e) => answers[e.id] === true);
+  const attending = events.filter((e) => answers[e.id] === true);
   const open = data.settings.rsvpOpen;
   const mealOptions = data.settings.mealOptions;
   const conflictEvent = conflict ? events.find((e) => e.id === conflict.eventId) : undefined;
@@ -232,20 +295,21 @@ function PersonReply({
     return `${code.trim()}${typed.replace(/^0/, "")}`;
   }
 
-  async function submit(e?: FormEvent) {
-    e?.preventDefault();
+  async function submit(): Promise<Outcome> {
     setMessage("");
-    if (events.some((event) => answers[event.id] === null || answers[event.id] === undefined)) {
+    const chosen = events.filter((e) => answers[e.id] === true || answers[e.id] === false);
+    if (!chosen.length) return "skipped";
+    if (chosen.length < events.length) {
       setMessage(c.choose);
-      return;
+      return "invalid";
     }
     if (
       data.settings.songRequired &&
-      attendingAny &&
+      attending.length &&
       !data.songs.some((song) => song.guest_id === guest.id)
     ) {
       setMessage(copy.songNeeded);
-      return;
+      return "invalid";
     }
     const input = guestContactInput.safeParse({
       guestId: guest.id,
@@ -257,20 +321,19 @@ function PersonReply({
     });
     if (!input.success) {
       setMessage(whatsapp && !consent ? copy.consentRequired : c.contactRequired);
-      return;
+      return "invalid";
     }
-    setBusy(true);
     try {
       await contact({ data: input.data });
       for (const event of events) {
-        const attending = answers[event.id] === true;
+        const coming = answers[event.id] === true;
         const result = await save({
           data: {
             guestId: guest.id,
             eventId: event.id,
-            attending,
-            meal: attending ? (meals[event.id] ?? "") : "",
-            dietary: attending ? (dietary[event.id] ?? "") : "",
+            attending: coming,
+            meal: coming ? (meals[event.id] ?? "") : "",
+            dietary: coming ? (dietary[event.id] ?? "") : "",
             name: "",
             version: reply(event.id)?.version ?? 0,
           },
@@ -280,18 +343,23 @@ function PersonReply({
           // person choose between the two values instead of overwriting.
           await cache.invalidateQueries({ queryKey: ["guest-invitation"] });
           setConflict({ eventId: event.id, saved: savedReply(result.current) });
-          return;
+          return "conflict";
         }
       }
-      await cache.invalidateQueries({ queryKey: ["guest-invitation"] });
-      setMessage(copy.saved);
+      return "saved";
     } catch (e) {
       setMessage(e instanceof Error ? e.message : copy.error);
-    } finally {
-      setBusy(false);
+      return "error";
     }
   }
+  useImperativeHandle(ref, () => ({ save: submit }));
 
+  async function keepMine() {
+    setConflict(null);
+    const outcome = await submit();
+    await cache.invalidateQueries({ queryKey: ["guest-invitation"] });
+    if (outcome === "saved") setMessage(copy.saved);
+  }
   function keepSaved() {
     if (!conflict) return;
     const { eventId, saved } = conflict;
@@ -302,7 +370,7 @@ function PersonReply({
   }
 
   return (
-    <form onSubmit={submit} className="guest-person">
+    <div className="guest-person">
       <div className="guest-attendance">
         <h3 className="flex items-center gap-3 font-display text-2xl">
           <UserRound className="size-5 text-stationery-gold" />
@@ -336,48 +404,9 @@ function PersonReply({
               </Button>
             </div>
           ))}
+          {!events.length && <p className="text-sm text-muted-foreground">{copy.soon}</p>}
         </div>
       </div>
-      {attendingAny && (
-        <div className="mb-6 space-y-5">
-          <SongPicker guestId={guest.id} data={data} locale={locale} />
-          {events
-            .filter((e) => answers[e.id] === true)
-            .map((e) => (
-              <div key={e.id} className="grid gap-4 sm:grid-cols-2">
-                <Field
-                  label={
-                    events.length > 1 ? `${copy.meal} — ${guestText(e.name, locale)}` : copy.meal
-                  }
-                >
-                  {mealOptions.length ? (
-                    <Choice
-                      label={`${copy.meal} — ${guest.name}`}
-                      value={meals[e.id] ?? ""}
-                      onChange={(v) => setMeals((a) => ({ ...a, [e.id]: v }))}
-                      options={[...new Set([...mealOptions, meals[e.id] ?? ""])]
-                        .filter(Boolean)
-                        .map((meal) => ({ value: meal, label: meal }))}
-                    />
-                  ) : (
-                    <Input
-                      value={meals[e.id] ?? ""}
-                      onChange={(v) => setMeals((a) => ({ ...a, [e.id]: v.target.value }))}
-                      maxLength={200}
-                    />
-                  )}
-                </Field>
-                <Field label={copy.dietary}>
-                  <Input
-                    value={dietary[e.id] ?? ""}
-                    onChange={(v) => setDietary((a) => ({ ...a, [e.id]: v.target.value }))}
-                    maxLength={1000}
-                  />
-                </Field>
-              </div>
-            ))}
-        </div>
-      )}
       <div className="guest-contact-grid">
         <div className="grid grid-cols-2 gap-2">
           <Input
@@ -385,7 +414,6 @@ function PersonReply({
             placeholder={c.firstName}
             value={firstName}
             onChange={(e) => setFirst(e.target.value)}
-            required
             maxLength={100}
           />
           <Input
@@ -393,7 +421,6 @@ function PersonReply({
             placeholder={c.lastName}
             value={lastName}
             onChange={(e) => setLast(e.target.value)}
-            required
             maxLength={100}
           />
         </div>
@@ -412,7 +439,6 @@ function PersonReply({
             aria-label={`${copy.callingCode} — ${guest.name}`}
             list={`calling-codes-${guest.id}`}
             inputMode="tel"
-            pattern="\+[0-9]{1,4}"
             value={code}
             onChange={(e) => setCode(e.target.value)}
             maxLength={5}
@@ -432,6 +458,37 @@ function PersonReply({
             maxLength={40}
           />
         </div>
+        <div className="space-y-2">
+          {events.map((e) => {
+            // The dish belongs to the row; it opens once the person is marked as coming.
+            const coming = answers[e.id] === true;
+            const label =
+              events.length > 1 ? `${copy.meal} — ${guestText(e.name, locale)}` : copy.meal;
+            return mealOptions.length ? (
+              <Choice
+                key={e.id}
+                label={`${label} — ${guest.name}`}
+                placeholder={label}
+                disabled={!coming || !open}
+                value={coming ? (meals[e.id] ?? "") : ""}
+                onChange={(v) => setMeals((a) => ({ ...a, [e.id]: v }))}
+                options={[...new Set([...mealOptions, meals[e.id] ?? ""])]
+                  .filter(Boolean)
+                  .map((meal) => ({ value: meal, label: meal }))}
+              />
+            ) : (
+              <Input
+                key={e.id}
+                aria-label={`${label} — ${guest.name}`}
+                placeholder={label}
+                disabled={!coming || !open}
+                value={coming ? (meals[e.id] ?? "") : ""}
+                onChange={(v) => setMeals((a) => ({ ...a, [e.id]: v.target.value }))}
+                maxLength={200}
+              />
+            );
+          })}
+        </div>
       </div>
       {whatsapp && (
         <label className="mt-4 flex items-start gap-3 text-sm">
@@ -439,15 +496,28 @@ function PersonReply({
           {copy.consent}
         </label>
       )}
-      <p className="mt-3 text-xs text-muted-foreground">{copy.notice}</p>
-      <div className="mt-5 flex flex-wrap items-center gap-4">
-        <Button disabled={busy || !open}>{busy ? copy.pending : copy.save}</Button>
-        {message && (
-          <p role="status" className="text-sm">
-            {message}
-          </p>
-        )}
-      </div>
+      {attending.length > 0 && (
+        <div className="mt-5 space-y-5">
+          {attending.map((e) => (
+            <Input
+              key={e.id}
+              aria-label={`${copy.dietary} — ${guest.name}`}
+              placeholder={
+                events.length > 1 ? `${copy.dietary} — ${guestText(e.name, locale)}` : copy.dietary
+              }
+              value={dietary[e.id] ?? ""}
+              onChange={(v) => setDietary((a) => ({ ...a, [e.id]: v.target.value }))}
+              maxLength={1000}
+            />
+          ))}
+          <SongPicker guestId={guest.id} data={data} locale={locale} />
+        </div>
+      )}
+      {message && (
+        <p role="alert" className="mt-4 text-sm text-destructive">
+          {message}
+        </p>
+      )}
       <Dialog open={!!conflict} onOpenChange={(v) => !v && setConflict(null)}>
         <DialogContent>
           <DialogTitle>{copy.conflict}</DialogTitle>
@@ -472,14 +542,7 @@ function PersonReply({
             </div>
           )}
           <div className="flex flex-wrap gap-3">
-            <Button
-              type="button"
-              disabled={busy}
-              onClick={() => {
-                setConflict(null);
-                void submit();
-              }}
-            >
+            <Button type="button" onClick={() => void keepMine()}>
               {copy.keepMine}
             </Button>
             <Button type="button" variant="outline" onClick={keepSaved}>
@@ -488,6 +551,6 @@ function PersonReply({
           </div>
         </DialogContent>
       </Dialog>
-    </form>
+    </div>
   );
 }

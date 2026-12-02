@@ -29,6 +29,7 @@ vi.mock("@/lib/wedding.functions", () => ({
   saveGuestResponse: vi.fn(),
   savePlusOne: vi.fn(),
   uploadWeddingPhoto: vi.fn(),
+  shareMemoryNote: vi.fn(),
   requestGuestCode: vi.fn(),
 }));
 

@@ -15,7 +15,7 @@ import { SongPicker } from "./guest-rsvp";
 import { GroupRsvp } from "./group-rsvp";
 import { PrivatePostcard } from "./private-postcard";
 import { invitationDesignCopy } from "@/lib/invitation-design-copy";
-import { Contacts, Seating, Photos, type SeatingData } from "./guest-extras";
+import { Seating, Memories, type SeatingData } from "./guest-extras";
 import { LanguageChoice } from "./language-choice";
 import garden from "@/assets/public-garden.asset.json";
 
@@ -348,7 +348,6 @@ export function PrivateInvitation({
           )}
         </section>
       )}
-      <Contacts data={data} locale={locale} />
       <section id="itinerary" className="wedding-section scroll-mt-24">
         <p className="wedding-eyebrow">❦</p>
         <h2 className="font-display text-4xl">{copy.itinerary}</h2>
@@ -449,7 +448,7 @@ export function PrivateInvitation({
         </section>
       )}
       {!weddingDay && seating}
-      <Photos data={data} locale={locale} />
+      <Memories data={data} locale={locale} />
       {!preview && (
         <div className="space-end">
           {data.sections.some((s) => s.slug === "privacy") && (
