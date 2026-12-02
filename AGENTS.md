@@ -43,3 +43,6 @@ use the editor.
 - Sign photo URLs only after the caller's RLS-visible photo rows are selected; uploads use a private storage adapter boundary and validated image bytes.
 - Retain only seating data in device-local offline storage, tied to the signed-in identity; clear it on sign-out or failed online access revalidation.
 - Store group content, seating, delivery simulations and photo moderation in separate application tables with audit triggers; exports exclude authentication tokens and signed media URLs.
+- Create a complete invitation through an admin/AAL2-gated transactional database function, so a failed recipient or eligibility insert cannot leave a partial group.
+- Keep bearer invitation links in transient administrator dialog state only; regenerating a link revokes prior access, and changing a sign-in email clears the old identity and link.
+- Exchange each personal link once per mounted route and verify hosted Auth on a fresh nonpersistent client, never the shared privileged client, to prevent cross-guest session contamination.

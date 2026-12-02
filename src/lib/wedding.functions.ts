@@ -2,6 +2,7 @@ import { createServerFn } from '@tanstack/react-start';
 import { z } from 'zod';
 import { requireSupabaseAuth } from '@/integrations/supabase/auth-middleware';
 import { allowedPhoto, normalizeContact, uniqueDestinations } from './wedding-rules';
+import { invitationInput, recipientIdentityChanged } from './invitation-input';
 import type { Database } from '@/integrations/supabase/types';
 import type { SupabaseClient } from '@supabase/supabase-js';
 
@@ -98,11 +99,22 @@ export const updateGuestDetails = createServerFn({method:'POST'}).middleware([re
 export const weddingManagement = createServerFn({method:'POST'}).middleware([requireSupabaseAuth]).handler(async({context})=>{
   const c=context.supabase;await assertAdmin(c);
   const [groups,guests,recipients,events,eligibility,responses,songs,contacts,slots,sections,tables,seats,photos,sends,deliveries,settings,audit]=await Promise.all([
-    c.from('invitation_groups').select('*').order('display_name'),c.from('wedding_guests').select('*').order('name'),c.from('invitation_recipients').select('id,group_id,name,sign_in_email,recipient_slot,preferred_language,revoked_at'),c.from('wedding_events').select('*'),c.from('event_eligibility').select('*'),c.from('wedding_responses').select('*'),c.from('wedding_songs').select('*'),c.from('wedding_contacts').select('*'),c.from('wedding_plus_ones').select('*'),c.from('wedding_sections').select('*').order('position'),c.from('wedding_tables').select('*'),c.from('wedding_seats').select('*'),c.from('wedding_photos').select('*').order('created_at',{ascending:false}),c.from('wedding_sends').select('*').order('created_at',{ascending:false}),c.from('wedding_deliveries').select('*'),c.from('wedding_settings').select('values').single(),c.from('wedding_audit_log').select('*').order('recorded_at',{ascending:false}).limit(100),
+    c.from('invitation_groups').select('*').order('display_name'),c.from('wedding_guests').select('*').order('name'),c.from('invitation_recipients').select('id,group_id,name,sign_in_email,recipient_slot,preferred_language,revoked_at,user_id'),c.from('wedding_events').select('*'),c.from('event_eligibility').select('*'),c.from('wedding_responses').select('*'),c.from('wedding_songs').select('*'),c.from('wedding_contacts').select('*'),c.from('wedding_plus_ones').select('*'),c.from('wedding_sections').select('*').order('position'),c.from('wedding_tables').select('*'),c.from('wedding_seats').select('*'),c.from('wedding_photos').select('*').order('created_at',{ascending:false}),c.from('wedding_sends').select('*').order('created_at',{ascending:false}),c.from('wedding_deliveries').select('*'),c.from('wedding_settings').select('values').single(),c.from('wedding_audit_log').select('*').order('recorded_at',{ascending:false}).limit(100),
   ]);
   return {groups:checked(groups)??[],guests:checked(guests)??[],recipients:checked(recipients)??[],events:checked(events)??[],eligibility:checked(eligibility)??[],responses:checked(responses)??[],songs:checked(songs)??[],contacts:checked(contacts)??[],slots:checked(slots)??[],sections:checked(sections)??[],tables:checked(tables)??[],seats:checked(seats)??[],photos:await photoUrls(c,checked(photos)??[]),sends:checked(sends)??[],deliveries:checked(deliveries)??[],settings:required(checked(settings)).values,audit:checked(audit)??[]};
 });
 export type ManagementData=Awaited<ReturnType<typeof weddingManagement>>;
+export const createGuestInvitation = createServerFn({method:'POST'}).middleware([requireSupabaseAuth])
+ .inputValidator((input:unknown)=>invitationInput.parse(input))
+ .handler(async({data,context})=>{
+   await assertAdmin(context.supabase);
+   const result=checked(await context.supabase.rpc('wedding_create_invitation',{
+     // Generated RPC types omit SQL nullability; null means create a new group.
+     p_group:data.groupId as string,p_group_name:data.groupName,p_name:data.name,p_email:data.email,
+     p_language:data.locale,p_companions:data.companions,p_events:data.events,p_slots:data.slots,
+   }));
+   return z.object({groupId:uuid,recipientId:uuid}).parse(result);
+ });
 const textMap=z.record(locales,z.string().max(20000));
 const manageSchema = z.discriminatedUnion('kind',[
     z.object({kind:z.literal('group'),id:uuid.optional(),name:z.string().trim().min(1).max(200),locale:locales,slots:z.number().int().min(0).max(10)}),
@@ -143,7 +155,9 @@ export const manageWedding = createServerFn({method:'POST'}).middleware([require
       for(const eventId of data.events) if(!existing.some(e=>e.event_id===eventId)) checked(await c.from('event_eligibility').insert({guest_id:guest.id,event_id:eventId}));
     }
     if(data.kind==='recipient') {
-      const values={group_id:data.groupId,name:data.name,sign_in_email:data.email.toLowerCase(),recipient_slot:data.slot,preferred_language:data.locale};
+      const previous=data.id?required(checked(await c.from('invitation_recipients').select('sign_in_email').eq('id',data.id).eq('group_id',data.groupId).single())):null;
+      const changed=previous&&recipientIdentityChanged(previous.sign_in_email,data.email);
+      const values={group_id:data.groupId,name:data.name,sign_in_email:data.email.trim().toLowerCase(),recipient_slot:data.slot,preferred_language:data.locale,...(changed?{user_id:null,token_hash:null,revoked_at:new Date().toISOString(),access_valid_after:new Date().toISOString()}:{})};
       checked(data.id?await c.from('invitation_recipients').update(values).eq('id',data.id):await c.from('invitation_recipients').insert(values));
     }
     if(data.kind==='revoke') checked(await c.from('invitation_recipients').update({revoked_at:new Date().toISOString(),token_hash:null,access_valid_after:new Date().toISOString()}).eq('id',data.id));
@@ -207,10 +221,22 @@ export const issueInvitation = createServerFn({method:'POST'}).middleware([requi
    const recipient=required(checked(await context.supabase.from('invitation_recipients').select('*').eq('id',data.id).single()));
    const {supabaseAdmin}=await import('@/integrations/supabase/client.server');
    let userId=recipient.user_id;
+   if(userId){
+     const account=await supabaseAdmin.auth.admin.getUserById(userId);
+     if(account.error || !account.data.user || recipientIdentityChanged(account.data.user.email??'',recipient.sign_in_email)) throw new Error('L’adresse de cet accès a changé. Enregistrez à nouveau le destinataire.');
+   }
    if(!userId) {
      const created=await supabaseAdmin.auth.admin.createUser({email:recipient.sign_in_email,email_confirm:false});
-     if(created.error || !created.data.user) throw new Error('Ce compte existe déjà ou ne peut pas être créé.');
-     userId=created.data.user.id;
+     userId=created.data.user?.id??null;
+     if(!userId){
+       for(let page=1;!userId;page++){
+         const accounts=await supabaseAdmin.auth.admin.listUsers({page,perPage:100});
+         if(accounts.error) throw new Error('Impossible de préparer cet accès.');
+         userId=accounts.data.users.find(user=>user.email?.toLowerCase()===recipient.sign_in_email.toLowerCase())?.id??null;
+         if(accounts.data.users.length<100)break;
+       }
+     }
+     if(!userId) throw new Error('Impossible de préparer cet accès.');
    }
    const token=Array.from(crypto.getRandomValues(new Uint8Array(32)),n=>n.toString(16).padStart(2,'0')).join('');
    const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(token))),n=>n.toString(16).padStart(2,'0')).join('');
@@ -228,8 +254,15 @@ export const claimInvitation=createServerFn({method:'POST'})
    if(delay>0&&delay<=1000) await new Promise(resolve=>setTimeout(resolve,delay+10));
    const generated=await supabaseAdmin.auth.admin.generateLink({type:'magiclink',email:recipient.sign_in_email});
    if(generated.error || !generated.data.properties?.hashed_token) throw new Error('Invitation indisponible.');
-   const verified=await supabaseAdmin.auth.verifyOtp({type:'magiclink',token_hash:generated.data.properties.hashed_token});
-   if(verified.error || !verified.data.session) throw new Error('Invitation indisponible.');
+   // Never install a guest session on the shared privileged client.
+   const {createClient}=await import('@supabase/supabase-js');
+   const url=process.env['SUPABASE_URL'],key=process.env['SUPABASE_PUBLISHABLE_KEY'];
+   if(!url||!key)throw new Error('Invitation indisponible.');
+   const exchangeClient=createClient(url,key,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}});
+   const verified=await exchangeClient.auth.verifyOtp({type:'magiclink',token_hash:generated.data.properties.hashed_token});
+   if(verified.error || !verified.data.session || verified.data.user?.id!==recipient.user_id) throw new Error('Invitation indisponible.');
+   const stillValid=checked(await supabaseAdmin.from('invitation_recipients').select('id').eq('id',recipient.id).eq('token_hash',hash).eq('user_id',recipient.user_id).is('revoked_at',null).maybeSingle());
+   if(!stillValid)throw new Error('Invitation indisponible.');
    return {access_token:verified.data.session.access_token,refresh_token:verified.data.session.refresh_token};
  });
 export const requestGuestCode=createServerFn({method:'POST'})
@@ -246,6 +279,6 @@ export const requestGuestCode=createServerFn({method:'POST'})
    const key=process.env['LOVABLE_API_KEY'],connection=process.env['RESEND_API_KEY'];
    if(!key || !connection) return {status:'setup_required' as const};
    const result=await fetch('https://connector-gateway.lovable.dev/resend/emails',{method:'POST',headers:{'Content-Type':'application/json',Authorization:`Bearer ${key}`,'X-Connection-Api-Key':connection},body:JSON.stringify({from:config['sender_email'],to:[recipient.sign_in_email],subject:'Invitation privée',text:generated.data.properties.email_otp})});
-   if(!result.ok) throw new Error(`Envoi refusé (${result.status}).`);
+   if(!result.ok){const body=await result.text();console.error(`Resend [${result.status}]: ${body}`);throw new Error(`Resend [${result.status}]: ${body}`);}
    return {status:'sent' as const};
  });

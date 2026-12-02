@@ -1,4 +1,7 @@
 # Wedding website roadmap
+- [x] Implement one-step guest/group/recipient creation and transient personal-link sharing; form actions and payloads verified by automated tests.
+- [x] Verify a personal link opens a real guest session and saved RSVP reads back after reload; Arabic mobile rendering has no overflow.
+- [ ] Verify full administrator guest creation in the live panel — test session cannot enroll MFA; requires a normal AAL2 administrator session.
 - [x] Shared invitation implemented; manual songs, saved replies, two-recipient conflicts and mobile Arabic verified with fake guests.
 - [x] Guest management, CSV import preview, replies, access issuance/revocation and exports implemented.
 - [x] Message previews, deduplicated dry runs and delivery logs implemented; no live invitations sent.
@@ -34,5 +37,6 @@
 - [x] Cloud connected; private bucket, group/recipient/guest/event model, two protected admin slots and invitation-only configuration prepared.
 - [x] Resend connected; Philippe's administrator-code test accepted, no guest messages sent.
 - [ ] Provision the second administrator account — waiting for its email address.
-- [ ] Complete personal invitation access and emailed one-time codes — waiting for owned sender domain and verification.
+- [x] Complete personal invitation link access; avoid duplicate exchanges and shared privileged-client session contamination.
+- [ ] Enable guest recovery codes by email — waiting for verified sender and explicit email activation.
 - [x] Verify signed-in fake guest replies, manual songs, conflict handling, photo access, phone layout and signed-out private-page protection; 17 unit tests passed.

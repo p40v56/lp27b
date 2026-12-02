@@ -672,6 +672,19 @@ export type Database = {
         Args: { target_group: string }
         Returns: boolean
       }
+      wedding_create_invitation: {
+        Args: {
+          p_companions: string[]
+          p_email: string
+          p_events: string[]
+          p_group: string
+          p_group_name: string
+          p_language: string
+          p_name: string
+          p_slots: number
+        }
+        Returns: Json
+      }
       wedding_has_invitation: {
         Args: Record<PropertyKey, never>
         Returns: boolean

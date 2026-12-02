@@ -36,6 +36,13 @@
       "when": 1796213683270,
       "tag": "0004_wedding_seating_guards",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796214895729,
+      "tag": "0005_create_complete_guest_invitation",
+      "breakpoints": true
     }
   ]
 }
