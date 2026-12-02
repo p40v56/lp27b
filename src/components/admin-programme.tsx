@@ -396,6 +396,16 @@ export function ProgrammeManager({
                   Avec le choix du plat et les besoins alimentaires
                 </label>
               )}
+              {moment.rsvp && (
+                <label className="ms-7 flex items-center gap-3 text-sm">
+                  <Checkbox
+                    checked={moment.dance}
+                    onCheckedChange={(v) => change({ dance: v === true })}
+                  />
+                  C’est la soirée dansante : « Et je promets de danser… » n’est proposé qu’aux
+                  invités qui y viennent
+                </label>
+              )}
               <label className="flex items-center gap-3 text-sm">
                 <Checkbox
                   checked={moment.calendar}

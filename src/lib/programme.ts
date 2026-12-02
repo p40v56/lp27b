@@ -29,6 +29,8 @@ export type ProgrammeMoment = {
   rsvp: boolean;
   /** With the reply, guests choose their dish. */
   meal: boolean;
+  /** The dancing: the song promise is offered only to guests who come to this moment. */
+  dance: boolean;
   /** Guests can add this moment to their own calendar. */
   calendar: boolean;
   /** The reply event behind this moment, once the programme was saved with a reply asked. */
@@ -78,6 +80,7 @@ export const defaultProgramme: ProgrammeMoment[] = [
     published: true,
     rsvp: false,
     meal: true,
+    dance: false,
     calendar: false,
     eventId: "",
   },
@@ -97,6 +100,7 @@ export const defaultProgramme: ProgrammeMoment[] = [
     published: true,
     rsvp: false,
     meal: true,
+    dance: false,
     calendar: false,
     eventId: "",
   },
@@ -121,6 +125,7 @@ export const defaultProgramme: ProgrammeMoment[] = [
     published: true,
     rsvp: false,
     meal: true,
+    dance: false,
     calendar: false,
     eventId: "",
   },
@@ -145,6 +150,7 @@ export const defaultProgramme: ProgrammeMoment[] = [
     published: true,
     rsvp: false,
     meal: true,
+    dance: false,
     calendar: false,
     eventId: "",
   },
@@ -169,6 +175,7 @@ export const defaultProgramme: ProgrammeMoment[] = [
     published: true,
     rsvp: false,
     meal: true,
+    dance: true,
     calendar: false,
     eventId: "",
   },
@@ -218,6 +225,11 @@ export function readProgramme(values: unknown): ProgrammeMoment[] {
       published: Reflect.get(raw, "published") !== false,
       rsvp: Reflect.get(raw, "rsvp") === true,
       meal: Reflect.get(raw, "meal") !== false,
+      // A programme saved before this choice existed keeps the proposed dance party as the dancing.
+      dance:
+        typeof Reflect.get(raw, "dance") === "boolean"
+          ? Reflect.get(raw, "dance") === true
+          : id === "soiree",
       calendar: Reflect.get(raw, "calendar") === true,
       eventId: uuidPattern.test(read("eventId")) ? read("eventId") : "",
     });
@@ -263,6 +275,7 @@ export function emptyMoment(id: string): ProgrammeMoment {
     published: true,
     rsvp: false,
     meal: true,
+    dance: false,
     calendar: false,
     eventId: "",
   };

@@ -65,6 +65,9 @@ const invitation = {
   programme: [],
   groupMessage: "",
   noMealEvents: [],
+  songEvents: [],
+  travel: { intro: {}, places: [], stays: [] },
+  dressCode: null,
   settings: {
     seatingPublished: false,
     seatingDate: "",
@@ -111,7 +114,8 @@ describe("Private invitation card", () => {
   it("opens the reply on its own page", () => {
     page(<PrivateInvitation data={invitation} view="card" />);
     fireEvent.click(screen.getByRole("button", { name: "Répondre à l’invitation" }));
-    expect(calls.navigate).toHaveBeenCalledWith({ to: "/reponse", hash: "replies" });
+    // The guest space opens on its first page, the programme.
+    expect(calls.navigate).toHaveBeenCalledWith({ to: "/reponse" });
   });
 
   it("shows the guest space in the same framed card, with the way back", () => {
@@ -191,6 +195,53 @@ describe("Guest space, one page per section", () => {
     fireEvent.click(link("Trouver ma table"));
     await waitFor(() => expect(container.querySelector("#seating")).not.toBeNull());
     expect(screen.getByText("Qui sera de la fête ?")).not.toBeVisible();
+  });
+
+  it("adds the dress code and the travel pages to the menu once they have something to show", async () => {
+    const full = {
+      ...space,
+      dressCode: { body: { fr: "Tenue de <b>soirée</b>." }, images: [] },
+      travel: {
+        intro: {},
+        places: [],
+        stays: [
+          {
+            id: "hotel",
+            name: "Hôtel du Parc",
+            image: "",
+            imageUrl: "",
+            website: "",
+            address: "",
+            standing: "standard",
+            price: "",
+            rooms: "",
+            notes: {},
+          },
+        ],
+      },
+    } as unknown as InvitationData;
+    page(<PrivateInvitation data={full} view="space" />);
+    expect(
+      within(menu())
+        .getAllByRole("link")
+        .map((entry) => entry.textContent),
+    ).toEqual([
+      "Le programme",
+      "Votre réponse",
+      "Dress code",
+      "Venir et séjourner",
+      "Vos chansons",
+      "Trouver ma table",
+      "Anecdote",
+    ]);
+    fireEvent.click(link("Dress code"));
+    expect(
+      await screen.findByRole("heading", { level: 2, name: "Dress code" }),
+    ).toBeInTheDocument();
+    expect(screen.getByText("soirée").tagName).toBe("STRONG");
+    fireEvent.click(link("Venir et séjourner"));
+    expect(await screen.findByRole("heading", { name: "Hôtel du Parc" })).toBeInTheDocument();
+    expect(screen.getByText("Standard")).toBeInTheDocument();
   });
 
   it("opens the page named in the address, as the table QR code does", async () => {

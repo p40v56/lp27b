@@ -6,6 +6,7 @@ import { isSpotifyImageUrl, isSpotifyTrackId } from './spotify-search';
 import { isWeddingDay, mealCountLimit, mealNameLimit, readSettings, validDate, validTimeZone, zonedTimeToInstant } from './wedding-settings';
 import { isProgrammeFile, momentAddressLimit, momentBodyLimit, momentTitleLimit, programmeImageLimit, programmeLimit, readProgramme, sortProgramme, validEventId, validMomentId, validMomentImage, validMomentTime } from './programme';
 import { plainText } from './rich-text';
+import { dressImageLimit, isSiteFile, pageTextLimit, placeLimit, readDressCode, readTravel, shortTextLimit, stayLimit, validDressImage, validPageId, validStanding, validTravelImage, validWebsite } from './site-pages';
 import { invitationInput, recipientIdentityChanged } from './invitation-input';
 import { guestContactInput } from './guest-contact-input';
 import type { Database } from '@/integrations/supabase/types';
@@ -39,7 +40,7 @@ async function photoUrls(client: Client, rows: Database['public']['Tables']['wed
 const isGroupMessage=(path: string)=>path.startsWith('messages/');
 // Imported programme pictures are private files: each reader receives a link that expires.
 async function programmeImageUrls(images: string[]) {
-  const paths=[...new Set(images.filter(isProgrammeFile))];
+  const paths=[...new Set(images.filter(isSiteFile))];
   if(!paths.length) return {} as Record<string,string>;
   const {supabaseAdmin}=await import('@/integrations/supabase/client.server');
   const runtime=(process.env['SUPABASE_URL']??'').replace(/\/+$/,'');
@@ -50,6 +51,15 @@ async function programmeImageUrls(images: string[]) {
     return [path,signed&&runtime&&browser?signed.replace(runtime,browser):signed] as const;
   }));
   return Object.fromEntries(entries) as Record<string,string>;
+}
+// Imported pictures that nothing shows any more are removed from the private storage.
+// A picture imported within the last hour is left alone: the other administrator may not have saved yet.
+async function removeUnusedFiles(folder: 'programme'|'travel'|'dresscode', used: string[]) {
+  const {supabaseAdmin}=await import('@/integrations/supabase/client.server');
+  const recent=Date.now()-3600_000, kept=new Set(used);
+  const stored=await supabaseAdmin.storage.from('wedding-private').list(folder,{limit:300});
+  const unused=(stored.data??[]).filter(file=>!(file.created_at&&new Date(file.created_at).getTime()>recent)).map(file=>`${folder}/${file.name}`).filter(path=>!kept.has(path));
+  if(unused.length) await supabaseAdmin.storage.from('wedding-private').remove(unused);
 }
 // Checks that the bytes really are the announced kind of picture.
 function pictureBytes(type: 'image/jpeg'|'image/png'|'image/webp', base64: string) {
@@ -103,8 +113,15 @@ export const guestInvitation = createServerFn({method:'POST'}).middleware([requi
     const groupMessage=checked(await supabaseAdmin.from('wedding_photos').select('caption').eq('storage_path',`messages/${id}.txt`).maybeSingle())?.caption??'';
     // Moments that ask for a reply without a dish.
     const noMealEvents=readProgramme(settings.values).filter(m=>m.rsvp&&!m.meal&&m.eventId).map(m=>m.eventId);
+    // Moments marked as the dancing: the song promise is offered to the guests who come to them.
+    const songEvents=readProgramme(settings.values).filter(m=>m.rsvp&&m.dance&&m.eventId).map(m=>m.eventId);
+    // The pages the administrators fill in. Pictures are private files, read through links that expire.
+    const savedTravel=readTravel(settings.values), savedDress=readDressCode(settings.values);
+    const pageImages=await programmeImageUrls([...savedTravel.places.map(p=>p.image),...savedTravel.stays.map(s=>s.image),...savedDress.images]);
+    const travel={intro:savedTravel.intro,places:savedTravel.places.map(p=>({...p,imageUrl:pageImages[p.image]??''})),stays:savedTravel.stays.map(s=>({...s,imageUrl:pageImages[s.image]??''}))};
+    const dressCode=savedDress.published?{body:savedDress.body,images:savedDress.images.map(image=>({image,url:pageImages[image]??''}))}:null;
     const guestSettings={seatPositions:config.seatingPublished?readSeatPositions(settings.values):{},seatingPublished:config.seatingPublished,seatingDate:config.seatingDate,weddingDay:isWeddingDay(config),defaultLanguage:config.defaultLanguage,coupleNames:config.coupleNames,weddingDate:config.weddingDate,weddingVenue:config.weddingVenue,rsvpDeadline:config.rsvpDeadline,songCutoff:config.songCutoff,mealOptions:config.mealOptions,songRequired:config.songRequired,rsvpOpen:config.rsvpOpen};
-    return {viewerId:context.userId,postcardUrl,recipient,group:required(checked(group)),guests:ownGuests,events:ownEvents,eligibility:ownEligibility.filter(e=>ownEvents.some(v=>v.id===e.event_id)),responses:checked(responses) ?? [],songs:checked(songs) ?? [],contacts:checked(contacts) ?? [],slots:checked(slots) ?? [],sections:checked(sections) ?? [],tables:checked(tables) ?? [],seats:checked(seats) ?? [],photos:await photoUrls(client,ownRows.filter(row=>!isGroupMessage(row.storage_path))),settings:guestSettings,programme,groupMessage,noMealEvents};
+    return {viewerId:context.userId,postcardUrl,recipient,group:required(checked(group)),guests:ownGuests,events:ownEvents,eligibility:ownEligibility.filter(e=>ownEvents.some(v=>v.id===e.event_id)),responses:checked(responses) ?? [],songs:checked(songs) ?? [],contacts:checked(contacts) ?? [],slots:checked(slots) ?? [],sections:checked(sections) ?? [],tables:checked(tables) ?? [],seats:checked(seats) ?? [],photos:await photoUrls(client,ownRows.filter(row=>!isGroupMessage(row.storage_path))),settings:guestSettings,programme,groupMessage,noMealEvents,songEvents,travel,dressCode};
   });
 export type InvitationData = Awaited<ReturnType<typeof guestInvitation>>;
 
@@ -151,7 +168,7 @@ export const weddingManagement = createServerFn({method:'POST'}).middleware([req
   const savedSettings=required(checked(settings)).values;
   const allPhotos=checked(photos)??[];
   const groupMessages=allPhotos.filter(row=>isGroupMessage(row.storage_path)).map(row=>({groupId:row.group_id,text:row.caption,savedAt:row.created_at}));
-  return {groups:checked(groups)??[],guests:checked(guests)??[],recipients:checked(recipients)??[],events:checked(events)??[],eligibility:checked(eligibility)??[],responses:checked(responses)??[],songs:checked(songs)??[],contacts:checked(contacts)??[],slots:checked(slots)??[],sections:checked(sections)??[],tables:checked(tables)??[],seats:checked(seats)??[],photos:await photoUrls(c,allPhotos.filter(row=>!isGroupMessage(row.storage_path))),groupMessages,sends:checked(sends)??[],deliveries:checked(deliveries)??[],settings:savedSettings,programmeImages:await programmeImageUrls(readProgramme(savedSettings).map(m=>m.image)),audit:checked(audit)??[]};
+  return {groups:checked(groups)??[],guests:checked(guests)??[],recipients:checked(recipients)??[],events:checked(events)??[],eligibility:checked(eligibility)??[],responses:checked(responses)??[],songs:checked(songs)??[],contacts:checked(contacts)??[],slots:checked(slots)??[],sections:checked(sections)??[],tables:checked(tables)??[],seats:checked(seats)??[],photos:await photoUrls(c,allPhotos.filter(row=>!isGroupMessage(row.storage_path))),groupMessages,sends:checked(sends)??[],deliveries:checked(deliveries)??[],settings:savedSettings,programmeImages:await programmeImageUrls([...readProgramme(savedSettings).map(m=>m.image),...readTravel(savedSettings).places.map(p=>p.image),...readTravel(savedSettings).stays.map(x=>x.image),...readDressCode(savedSettings).images]),audit:checked(audit)??[]};
 });
 export type ManagementData=Awaited<ReturnType<typeof weddingManagement>>;
 export const createGuestInvitation = createServerFn({method:'POST'}).middleware([requireSupabaseAuth])
@@ -167,6 +184,7 @@ export const createGuestInvitation = createServerFn({method:'POST'}).middleware(
  });
 const textMap=z.partialRecord(locales,z.string().max(20000));
 const dateOrEmpty=z.string().refine(v=>v===''||!!validDate(v),'Date invalide.');
+const shortMap=z.partialRecord(locales,z.string().max(shortTextLimit)), richMap=z.partialRecord(locales,z.string().max(pageTextLimit));
 const settingKeys={coupleNames:'couple_names',weddingDate:'wedding_date',weddingVenue:'wedding_venue',weddingTimeZone:'wedding_time_zone',rsvpDeadline:'rsvp_deadline',songCutoff:'song_cutoff',mealOptions:'meal_options',songRequired:'song_required',rsvpOpen:'rsvp_enabled',seatingPublished:'seating_published',seatingDate:'seating_date',weddingDayMode:'wedding_day_mode',defaultLanguage:'default_language'} as const;
 const manageSchema = z.discriminatedUnion('kind',[
     z.object({kind:z.literal('group'),id:uuid.optional(),name:z.string().trim().min(1).max(200),locale:locales,slots:z.number().int().min(0).max(10)}),
@@ -185,8 +203,11 @@ const manageSchema = z.discriminatedUnion('kind',[
     z.object({kind:z.literal('settings'),values:z.object({coupleNames:z.string().trim().max(120),weddingDate:dateOrEmpty,weddingVenue:z.string().trim().max(300),weddingTimeZone:z.string().max(80).refine(v=>!!validTimeZone(v),'Fuseau horaire invalide.'),rsvpDeadline:dateOrEmpty,songCutoff:z.string().max(40).regex(/^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,3})?(Z|[+-]\d{2}:\d{2}))?$/),mealOptions:z.array(z.string().trim().min(1).max(mealNameLimit)).max(mealCountLimit),songRequired:z.boolean(),rsvpOpen:z.boolean(),seatingPublished:z.boolean(),seatingDate:z.string().max(100),weddingDayMode:z.enum(['auto','on','off']),defaultLanguage:locales}).partial()}),
     z.object({kind:z.literal('event'),id:uuid.optional(),name:textMap,venue:textMap,startsLocal:z.string().max(16),timeZone:z.string().min(1).max(80),published:z.boolean()}),
     z.object({kind:z.literal('deleteGuest'),id:uuid}),
+    // "Travel and stay": the places of the day and where to sleep. Saved whole, every field optional.
+    z.object({kind:z.literal('travel'),intro:richMap,places:z.array(z.object({id:z.string().refine(validPageId,'Identifiant invalide.'),name:shortMap,address:z.string().trim().max(shortTextLimit),schedule:shortMap,parking:shortMap,notes:richMap,image:z.string().max(60).refine(validTravelImage,'Image invalide.')})).max(placeLimit),stays:z.array(z.object({id:z.string().refine(validPageId,'Identifiant invalide.'),name:z.string().trim().max(shortTextLimit),image:z.string().max(60).refine(validTravelImage,'Image invalide.'),website:z.string().trim().max(300).refine(validWebsite,'Le site web doit commencer par https:// ou http://.'),address:z.string().trim().max(shortTextLimit),standing:z.string().refine(validStanding,'Standing invalide.'),price:z.string().trim().max(60),rooms:z.string().trim().max(60),notes:richMap})).max(stayLimit)}),
+    z.object({kind:z.literal('dressCode'),published:z.boolean(),body:richMap,images:z.array(z.string().max(60).refine(validDressImage,'Image invalide.')).max(dressImageLimit)}),
     // The whole programme is saved at once, in the order the administrators see it.
-    z.object({kind:z.literal('programme'),moments:z.array(z.object({id:z.string().refine(validMomentId,'Identifiant invalide.'),date:dateOrEmpty,time:z.string().refine(validMomentTime,'Heure invalide.'),title:z.partialRecord(locales,z.string().max(momentTitleLimit)),body:z.partialRecord(locales,z.string().max(momentBodyLimit)),image:z.string().max(60).refine(validMomentImage,'Image invalide.'),address:z.string().trim().max(momentAddressLimit),published:z.boolean(),rsvp:z.boolean(),meal:z.boolean(),calendar:z.boolean(),eventId:z.string().refine(validEventId,'Événement invalide.')})).max(programmeLimit)}),
+    z.object({kind:z.literal('programme'),moments:z.array(z.object({id:z.string().refine(validMomentId,'Identifiant invalide.'),date:dateOrEmpty,time:z.string().refine(validMomentTime,'Heure invalide.'),title:z.partialRecord(locales,z.string().max(momentTitleLimit)),body:z.partialRecord(locales,z.string().max(momentBodyLimit)),image:z.string().max(60).refine(validMomentImage,'Image invalide.'),address:z.string().trim().max(momentAddressLimit),published:z.boolean(),rsvp:z.boolean(),meal:z.boolean(),dance:z.boolean(),calendar:z.boolean(),eventId:z.string().refine(validEventId,'Événement invalide.')})).max(programmeLimit)}),
   ]);
 export type ManageInput = z.infer<typeof manageSchema>;
 export const manageWedding = createServerFn({method:'POST'}).middleware([requireSupabaseAuth])
@@ -308,13 +329,20 @@ export const manageWedding = createServerFn({method:'POST'}).middleware([require
       const asked=new Set(moments.filter(m=>m.rsvp).map(m=>m.eventId));
       for(const event of events) if(event.published&&!asked.has(event.id)) checked(await c.from('wedding_events').update({published:false}).eq('id',event.id));
       checked(await c.from('wedding_settings').update({values:{...obj,programme:moments}}).eq('id',true));
-      // Imported pictures that no moment shows any more are removed from the private storage.
-      // A picture imported within the last hour is left alone: the other administrator may not have saved yet.
-      const recent=Date.now()-3600_000;
-      const kept=new Set(moments.map(m=>m.image));
-      const stored=await supabaseAdmin.storage.from('wedding-private').list('programme',{limit:200});
-      const unused=(stored.data??[]).filter(file=>!(file.created_at&&new Date(file.created_at).getTime()>recent)).map(file=>`programme/${file.name}`).filter(path=>!kept.has(path));
-      if(unused.length) await supabaseAdmin.storage.from('wedding-private').remove(unused);
+      await removeUnusedFiles('programme',moments.map(m=>m.image));
+    }
+    if(data.kind==='travel'||data.kind==='dressCode') {
+      const current=required(checked(await c.from('wedding_settings').select('values').single())).values;
+      const obj=current && typeof current==='object' && !Array.isArray(current)?current:{};
+      if(data.kind==='travel') {
+        if(new Set([...data.places,...data.stays].map(x=>x.id)).size!==data.places.length+data.stays.length) throw new Error('Deux fiches portent le même identifiant.');
+        if(data.stays.some(s=>!s.name)) throw new Error('Chaque hébergement doit avoir un nom.');
+        checked(await c.from('wedding_settings').update({values:{...obj,travel:{intro:data.intro,places:data.places,stays:data.stays}}}).eq('id',true));
+        await removeUnusedFiles('travel',[...data.places.map(p=>p.image),...data.stays.map(s=>s.image)]);
+      } else {
+        checked(await c.from('wedding_settings').update({values:{...obj,dress_code:{published:data.published,body:data.body,images:data.images}}}).eq('id',true));
+        await removeUnusedFiles('dresscode',data.images);
+      }
     }
     if(data.kind==='deleteGuest') {
       // Removing a registered companion frees the additional place for a new answer.
@@ -390,17 +418,17 @@ export const saveGroupMessage=createServerFn({method:'POST'}).middleware([requir
    return {saved:true};
  });
 
-// A picture imported by an administrator for a moment of the programme. It is kept in the
-// private storage; the moment refers to it once the programme is saved.
+// A picture imported by an administrator for the programme, a place, a lodging or the dress code.
+// It is kept in the private storage; the page refers to it once it is saved.
 export const uploadProgrammeImage=createServerFn({method:'POST'}).middleware([requireSupabaseAuth])
- .inputValidator((input:unknown)=>z.object({type:z.enum(['image/jpeg','image/png','image/webp']),base64:z.string().max(7*1024*1024)}).parse(input))
+ .inputValidator((input:unknown)=>z.object({folder:z.enum(['programme','travel','dresscode']).default('programme'),type:z.enum(['image/jpeg','image/png','image/webp']),base64:z.string().max(7*1024*1024)}).parse(input))
  .handler(async({data,context})=>{
    await assertAdmin(context.supabase);
    const {bytes,genuine}=pictureBytes(data.type,data.base64);
    if(!bytes.length||bytes.length>programmeImageLimit) throw new Error('Image trop volumineuse : 5 Mo maximum.');
    if(!genuine) throw new Error('Le fichier ne correspond pas à une image JPEG, PNG ou WebP.');
    const {supabaseAdmin}=await import('@/integrations/supabase/client.server');
-   const path=`programme/${crypto.randomUUID()}`;
+   const path=`${data.folder}/${crypto.randomUUID()}`;
    checked(await supabaseAdmin.storage.from('wedding-private').upload(path,bytes,{contentType:data.type}));
    const urls=await programmeImageUrls([path]);
    return {path,url:urls[path]??''};

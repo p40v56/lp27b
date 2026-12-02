@@ -7,7 +7,9 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { guestInvitation, updateGuestDetails, type InvitationData } from "@/lib/wedding.functions";
 import { guestCopy } from "@/lib/guest-copy";
-import { guestText } from "@/lib/wedding-rules";
+import { guestText, promisesSong } from "@/lib/wedding-rules";
+import { hasTravel } from "@/lib/site-pages";
+import { DressCodeSection, TravelSection } from "./guest-pages";
 import { localeDirection, type WeddingLocale } from "@/lib/wedding-copy";
 import { supabase } from "@/integrations/supabase/client";
 import { PublicPostcard } from "./public-postcard";
@@ -185,9 +187,14 @@ export function PrivateInvitation({
   const extraSections = data.sections.filter(
     (s) => !["welcome", "travel", "privacy"].includes(s.slug),
   );
+  // "Travel and stay" shows once the administrators filled it in, or wrote the older free text.
+  const travelText = data.sections.find((s) => s.slug === "travel");
+  const showTravel = hasTravel(data.travel) || !!travelText;
   const menu: [string, string][] = [
     ["itinerary", copy.itinerary],
     ["replies", copy.replies],
+    ...(data.dressCode ? [["dresscode", copy.dressCode] as [string, string]] : []),
+    ...(showTravel ? [["travel", copy.travel] as [string, string]] : []),
     ["playlist", copy.playlist],
     ...extraSections.map((s): [string, string] => [`section-${s.slug}`, text(s.title)]),
     ["seating", copy.table],
@@ -271,6 +278,32 @@ export function PrivateInvitation({
       activeGuests.some((g) => g.id === r.guest_id) && data.events.some((e) => e.id === r.event_id),
   );
   const promised = data.songs.filter((s) => activeGuests.some((g) => g.id === s.guest_id));
+  // The song promise belongs to the guests who said they come to the dancing.
+  const dancers = activeGuests.filter((g) =>
+    promisesSong(
+      data.responses
+        .filter((r) => r.guest_id === g.id && r.attending === true)
+        .map((r) => r.event_id),
+      data.songEvents,
+    ),
+  );
+  if (section === "travel" && showTravel)
+    return (
+      <InvitationShell locale={locale} onLocale={changeLocale} wide preview={preview}>
+        <Button variant="link" asChild className="space-back">
+          <Link to="/reponse">
+            <ArrowLeft className="size-4 rtl:rotate-180" />
+            {design.back}
+          </Link>
+        </Button>
+        <TravelSection
+          travel={data.travel}
+          legacy={text(travelText?.body)}
+          locale={locale}
+          fallback={data.settings.defaultLanguage}
+        />
+      </InvitationShell>
+    );
   if (section && !currentSection) return <PublicPostcard />;
 
   if (section)
@@ -295,7 +328,7 @@ export function PrivateInvitation({
         <PrivatePostcard
           data={data}
           locale={locale}
-          onReply={() => openSpace("replies")}
+          onReply={() => openSpace()}
           onFindTable={() => openSpace("seating")}
         />
       </InvitationShell>
@@ -322,9 +355,6 @@ export function PrivateInvitation({
               {label}
             </a>
           ))}
-          {data.sections.some((s) => s.slug === "travel") && !preview && (
-            <Link to="/infos">{copy.travel}</Link>
-          )}
         </nav>
       </div>
       <div className="space-pages">
@@ -395,13 +425,18 @@ export function PrivateInvitation({
             <h2 className="font-display text-4xl sm:text-5xl">{design.music}</h2>
             <p className="mt-3 text-muted-foreground">{design.musicIntro}</p>
             <div className="mt-8 grid gap-8 lg:grid-cols-2">
-              {activeGuests.map((g) => (
+              {dancers.map((g) => (
                 <div key={g.id}>
                   <h3 className="mb-5 font-display text-2xl">{g.name}</h3>
                   <SongPicker guestId={g.id} data={data} locale={locale} />
                 </div>
               ))}
             </div>
+            {!dancers.length && (
+              <p className="border-l-2 border-stationery-gold pl-5 text-muted-foreground">
+                {copy.songAfterReply}
+              </p>
+            )}
           </section>
         )}
         {extraSections.map(
@@ -412,6 +447,21 @@ export function PrivateInvitation({
                 <p className="mt-6 whitespace-pre-wrap leading-7">{text(s.body)}</p>
               </section>
             ),
+        )}
+        {page === "dresscode" && data.dressCode && (
+          <DressCodeSection
+            dressCode={data.dressCode}
+            locale={locale}
+            fallback={data.settings.defaultLanguage}
+          />
+        )}
+        {page === "travel" && (
+          <TravelSection
+            travel={data.travel}
+            legacy={text(travelText?.body)}
+            locale={locale}
+            fallback={data.settings.defaultLanguage}
+          />
         )}
         {page === "seating" && <Seating data={data} locale={locale} />}
         {page === "photos" && <Memories data={data} locale={locale} />}

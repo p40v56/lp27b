@@ -432,3 +432,32 @@
 .guest-summary .guest-save { padding-inline: 0; }
 @media (max-width: 640px) { .guest-summary { padding-inline: 10px; } }
 @media (max-width: 640px) { .guest-scope-choice button { padding: 0 11px; font-size: 13px; } .guest-scope { padding-inline: 10px; } }
+
+/* Listening to a track: Spotify's player stays out of sight unless the browser needs it pressed. */
+.song-player { flex-basis: 100%; height: 0; overflow: hidden; }
+.song-player[data-visible="true"] { height: 80px; border-radius: 12px; }
+.song-progress { flex-basis: 100%; height: 3px; border-radius: 3px; background: color-mix(in oklch, var(--primary) 14%, transparent); overflow: hidden; }
+.song-progress span { display: block; height: 100%; background: var(--primary); transition: width .4s linear; }
+
+/* "Travel and stay": the places of the day and the lodgings, as cards. */
+.travel-places { display: grid; gap: 22px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); }
+.travel-stays { display: grid; gap: 22px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr)); }
+.travel-card { display: flex; flex-direction: column; border: 1px solid var(--border); border-radius: 6px; background: var(--invitation-paper); overflow: hidden; }
+.travel-photo { width: 100%; aspect-ratio: 16 / 10; object-fit: cover; }
+.travel-card-body { display: flex; flex: 1; flex-direction: column; gap: 10px; padding: 20px 22px 22px; }
+.travel-address { font-size: 14px; color: var(--muted-foreground); }
+.travel-facts { display: grid; gap: 10px; margin: 2px 0; }
+.travel-facts:empty { display: none; }
+.travel-facts dt { display: flex; align-items: center; gap: 7px; font-size: 12px; letter-spacing: .06em; text-transform: uppercase; color: var(--stationery-gold); }
+.travel-facts dd { margin: 2px 0 0; font-size: 15px; }
+.travel-notes { font-size: 15px; line-height: 1.6; overflow-wrap: anywhere; }
+.travel-link { display: inline-flex; align-items: center; gap: 7px; min-height: 32px; margin-top: auto; font-size: 14px; color: var(--primary); text-decoration: underline; text-underline-offset: 4px; }
+.standing-badge { display: inline-flex; align-items: center; gap: 6px; padding: 4px 11px; border: 1px solid var(--border); border-radius: 999px; font-size: 12px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; white-space: nowrap; }
+.standing-badge[data-standing="standard"] { border-color: color-mix(in oklch, var(--primary) 45%, transparent); background: color-mix(in oklch, var(--primary) 8%, var(--invitation-paper)); color: var(--primary); }
+.standing-badge[data-standing="elevated"] { border-color: var(--stationery-gold); background: color-mix(in oklch, var(--stationery-gold) 14%, var(--invitation-paper)); color: color-mix(in oklch, var(--stationery-gold) 70%, black); }
+.standing-badge[data-standing="luxe"] { border-color: #1f1d1a; background: #1f1d1a; color: #e8d5a3; }
+.standing-choice { display: inline-flex; align-items: center; gap: 7px; min-height: 40px; padding: 0 16px; border: 1px solid var(--border); border-radius: 999px; background: var(--background); color: inherit; font-size: 14px; cursor: pointer; }
+.standing-choice[aria-pressed="true"] { border-color: var(--primary); background: var(--primary); color: var(--primary-foreground); }
+/* The dress code: the words, then the illustration underneath. */
+.dress-text { max-width: 46rem; margin-top: 24px; font-size: 17px; line-height: 1.75; overflow-wrap: anywhere; }
+.dress-art { display: block; width: 100%; max-width: 900px; height: auto; margin: 36px auto 0; }

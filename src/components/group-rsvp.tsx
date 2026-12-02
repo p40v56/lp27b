@@ -12,7 +12,7 @@ import { SongPicker } from "./guest-rsvp";
 import { guestCopy } from "@/lib/guest-copy";
 import { invitationDesignCopy } from "@/lib/invitation-design-copy";
 import { guestContactInput, availableCompanionSlots } from "@/lib/guest-contact-input";
-import { guestText } from "@/lib/wedding-rules";
+import { guestText, promisesSong } from "@/lib/wedding-rules";
 import {
   saveGroupMessage,
   saveGuestContact,
@@ -684,7 +684,10 @@ function PersonReply({
                 maxLength={1000}
               />
             ))}
-          <SongPicker guestId={guest.id} data={data} locale={locale} />
+          {promisesSong(
+            attending.map((e) => e.id),
+            data.songEvents,
+          ) && <SongPicker guestId={guest.id} data={data} locale={locale} />}
         </div>
       )}
       {message && (

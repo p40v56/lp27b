@@ -98,6 +98,16 @@ export function replyStats(input: {
   };
 }
 
+/**
+ * Whether the song promise ("And I promise to dance if you play this song…") is
+ * offered to a guest: they come to the dancing, or, when no moment is marked as
+ * the dancing, they come to anything at all.
+ */
+export function promisesSong(attendingEventIds: string[], songEvents: string[]) {
+  if (!attendingEventIds.length) return false;
+  return !songEvents.length || attendingEventIds.some((id) => songEvents.includes(id));
+}
+
 /** Keeps a table, with the places around it, inside the edges of the plan. */
 export function insidePlan(x: number, y: number) {
   return {

@@ -80,6 +80,7 @@ describe("Programme settings", () => {
       published: true,
       rsvp: false,
       meal: true,
+      dance: false,
       calendar: false,
       eventId: "",
     });
@@ -350,6 +351,7 @@ describe("Programme editor for the administrators", () => {
       published: true,
       rsvp: false,
       meal: true,
+      dance: false,
       calendar: false,
       eventId: "",
     });

@@ -93,6 +93,9 @@ function invitation(
     programme: [],
     groupMessage: "",
     noMealEvents: [],
+    songEvents: [],
+    travel: { intro: {}, places: [], stays: [] },
+    dressCode: null,
     settings: {
       seatingPublished: true,
       seatingDate: "",
@@ -400,6 +403,22 @@ describe("Coming or not, then the whole programme or a part", () => {
       [wedding, false],
       [party, false],
     ]);
+  });
+
+  it("offers the song promise only to someone coming to the dancing", () => {
+    page(<GroupRsvp data={invitation({ ...three, songEvents: [party] })} locale="en" />);
+    const promise = () => screen.queryByText("And I promise to dance if you play this song…");
+    expect(promise()).toBeNull();
+    // Coming to the whole programme includes the dancing.
+    fireEvent.click(screen.getByRole("button", { name: "I will attend — Camille Exemple" }));
+    expect(promise()).toBeInTheDocument();
+    // Coming for a part: only once the dance party is ticked.
+    fireEvent.click(screen.getByRole("button", { name: "Only a part — Camille Exemple" }));
+    expect(promise()).toBeNull();
+    fireEvent.click(screen.getByRole("checkbox", { name: "Church — Camille Exemple" }));
+    expect(promise()).toBeNull();
+    fireEvent.click(screen.getByRole("checkbox", { name: "Party — Camille Exemple" }));
+    expect(promise()).toBeInTheDocument();
   });
 
   it("shows a saved reply as a summary, with a button to change it", async () => {

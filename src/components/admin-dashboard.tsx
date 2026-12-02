@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { Users, CalendarDays, Settings2, SlidersHorizontal, BookOpen, LayoutDashboard, Check, Clock3, Pause, ShieldCheck, ClipboardList, PenLine, Armchair, Images, Mail, Download } from "lucide-react";
+import { MapPin, Shirt, Users, CalendarDays, Settings2, SlidersHorizontal, BookOpen, LayoutDashboard, Check, Clock3, Pause, ShieldCheck, ClipboardList, PenLine, Armchair, Images, Mail, Download } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { adminOverview } from "@/lib/admin.functions";
@@ -33,7 +33,7 @@ export function AdminDashboard({email}:{email:string}) {
       <span className="inline-flex items-center gap-2 text-xs text-primary"><ShieldCheck className="size-4" />Accès vérifié</span>
     </div>
     <nav className="mb-10 flex flex-wrap gap-1 border-y py-3" aria-label="Administration">
-      {[{id:"overview",name:"Vue d’ensemble",icon:LayoutDashboard},{id:"groups",name:"Invités",icon:Users},{id:"replies",name:"Réponses",icon:ClipboardList},{id:"settings",name:"Réglages",icon:SlidersHorizontal},{id:"event",name:"Programme",icon:CalendarDays},{id:"messages",name:"Messages",icon:Mail},{id:"content",name:"Contenu",icon:PenLine},{id:"seating",name:"Placement",icon:Armchair},{id:"photos",name:"Souvenirs",icon:Images},{id:"exports",name:"Exports",icon:Download},{id:"services",name:"Services",icon:Settings2},{id:"audit",name:"Journal",icon:BookOpen}].map(item=><Button key={item.id} variant={tab===item.id?"secondary":"ghost"} aria-pressed={tab===item.id} className="min-h-11" onClick={()=>{setTab(item.id);setMessage("");}}><item.icon />{item.name}</Button>)}
+      {[{id:"overview",name:"Vue d’ensemble",icon:LayoutDashboard},{id:"groups",name:"Invités",icon:Users},{id:"replies",name:"Réponses",icon:ClipboardList},{id:"settings",name:"Réglages",icon:SlidersHorizontal},{id:"event",name:"Programme",icon:CalendarDays},{id:"travel",name:"Venir et séjourner",icon:MapPin},{id:"dress",name:"Dress code",icon:Shirt},{id:"messages",name:"Messages",icon:Mail},{id:"content",name:"Contenu",icon:PenLine},{id:"seating",name:"Placement",icon:Armchair},{id:"photos",name:"Souvenirs",icon:Images},{id:"exports",name:"Exports",icon:Download},{id:"services",name:"Services",icon:Settings2},{id:"audit",name:"Journal",icon:BookOpen}].map(item=><Button key={item.id} variant={tab===item.id?"secondary":"ghost"} aria-pressed={tab===item.id} className="min-h-11" onClick={()=>{setTab(item.id);setMessage("");}}><item.icon />{item.name}</Button>)}
     </nav>
     {tab === "overview" && <>
       <ReplyStats data={data} />

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { useQueryClient } from "@tanstack/react-query";
-import { Music2, Pause, Play, Plus, Trash2 } from "lucide-react";
+import { LoaderCircle, Music2, Pause, Play, Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { guestCopy } from "@/lib/guest-copy";
@@ -10,6 +10,7 @@ import { updateGuestDetails, type InvitationData } from "@/lib/wedding.functions
 import { spotifyTrackSearch } from "@/lib/spotify.functions";
 import type { SpotifyTrack } from "@/lib/spotify-search";
 import type { WeddingLocale } from "@/lib/wedding-copy";
+import { loadSpotifyApi, TrackPlayer, type PlayerState } from "./spotify-player";
 
 /**
  * "And I promise to dance if you play this song…": one guest's song promises.
@@ -34,7 +35,18 @@ export function SongPicker({
   const [artist, setArtist] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  // The track being listened to, and how its playing is going.
   const [preview, setPreview] = useState("");
+  const [playback, setPlayback] = useState<PlayerState>("loading");
+  function listen(id: string) {
+    setPlayback("loading");
+    setPreview((current) => (current === id ? "" : id));
+  }
+  function onPlayback(state: PlayerState) {
+    // A track that reached its end gives the play button back.
+    if (state === "ended") setPreview("");
+    else setPlayback(state);
+  }
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<SpotifyTrack[]>([]);
   const [searching, setSearching] = useState(false);
@@ -76,6 +88,13 @@ export function SongPicker({
     }, 400);
     return () => clearTimeout(timer);
   }, [query, search, design.unavailable, design.noResults]);
+
+  // Spotify's player is fetched as soon as there is something to listen to, so the
+  // first press on "play" starts the music without a wait.
+  const listenable = results.length > 0 || data.songs.some((song) => song.guest_id === guestId);
+  useEffect(() => {
+    if (listenable) loadSpotifyApi().catch(() => {});
+  }, [listenable]);
 
   async function add(track?: SpotifyTrack) {
     const name = (track?.title ?? title).trim();
@@ -160,9 +179,9 @@ export function SongPicker({
                     variant="ghost"
                     aria-label={`Preview ${track.title}`}
                     aria-pressed={preview === track.id}
-                    onClick={() => setPreview((p) => (p === track.id ? "" : track.id))}
+                    onClick={() => listen(track.id)}
                   >
-                    {preview === track.id ? <Pause /> : <Play />}
+                    <PlayIcon active={preview === track.id} state={playback} />
                   </Button>
                   <Button
                     type="button"
@@ -174,7 +193,7 @@ export function SongPicker({
                   >
                     <Plus />
                   </Button>
-                  {preview === track.id && <SpotifyEmbed id={track.id} />}
+                  {preview === track.id && <TrackPlayer id={track.id} onState={onPlayback} />}
                 </li>
               ))}
             </ul>
@@ -251,9 +270,9 @@ export function SongPicker({
                 size="icon"
                 aria-label={`Preview ${song.title}`}
                 aria-pressed={preview === id}
-                onClick={() => setPreview((p) => (p === id ? "" : id))}
+                onClick={() => listen(id)}
               >
-                {preview === id ? <Pause /> : <Play />}
+                <PlayIcon active={preview === id} state={playback} />
               </Button>
             )}
             {!closed && (
@@ -268,7 +287,7 @@ export function SongPicker({
                 <Trash2 />
               </Button>
             )}
-            {id && preview === id && <SpotifyEmbed id={id} />}
+            {id && preview === id && <TrackPlayer id={id} onState={onPlayback} />}
           </div>
         );
       })}
@@ -296,15 +315,7 @@ function trackIdFromUrl(url?: string | null) {
   return url?.match(/open\.spotify\.com\/track\/([A-Za-z0-9]+)/)?.[1] ?? "";
 }
 
-function SpotifyEmbed({ id }: { id: string }) {
-  return (
-    <iframe
-      title="Spotify preview"
-      className="w-full basis-full rounded-xl"
-      height={80}
-      src={`https://open.spotify.com/embed/track/${encodeURIComponent(id)}?utm_source=generator`}
-      allow="autoplay; clipboard-write; encrypted-media; picture-in-picture"
-      loading="lazy"
-    />
-  );
+function PlayIcon({ active, state }: { active: boolean; state: PlayerState }) {
+  if (!active) return <Play />;
+  return state === "loading" ? <LoaderCircle className="animate-spin" /> : <Pause />;
 }
