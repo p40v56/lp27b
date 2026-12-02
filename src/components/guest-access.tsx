@@ -64,14 +64,15 @@ export function GuestAccess({ locale }: { locale: WeddingLocale }) {
     }
   }
 
-  // After signing in, a guest who scanned the venue code (…/invitation#seating)
+  // After signing in, a guest who scanned the venue code (…/reponse#seating)
   // lands on the section they came for.
   async function enter() {
     localStorage.removeItem("wedding-seating");
     cache.removeQueries({ queryKey: ["guest-invitation"] });
     await cache.invalidateQueries();
     const hash = window.location.hash.slice(1);
-    await navigate({ to: "/invitation", ...(hash ? { hash } : {}) });
+    if (hash) await navigate({ to: "/reponse", hash });
+    else await navigate({ to: "/invitation" });
   }
 
   async function submit(e: FormEvent) {

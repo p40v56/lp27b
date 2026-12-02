@@ -14,6 +14,7 @@ import { Route as AdminRouteImport } from './routes/admin'
 import { Route as ConfidentialiteRouteImport } from './routes/confidentialite'
 import { Route as InfosRouteImport } from './routes/infos'
 import { Route as InvitationRouteImport } from './routes/invitation'
+import { Route as ReponseRouteImport } from './routes/reponse'
 import { Route as LienTokenRouteImport } from './routes/lien.$token'
 
 const IndexRoute = IndexRouteImport.update({
@@ -41,6 +42,11 @@ const InvitationRoute = InvitationRouteImport.update({
   path: '/invitation',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ReponseRoute = ReponseRouteImport.update({
+  id: '/reponse',
+  path: '/reponse',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const LienTokenRoute = LienTokenRouteImport.update({
   id: '/lien/$token',
   path: '/lien/$token',
@@ -53,6 +59,7 @@ export interface FileRoutesByFullPath {
   '/confidentialite': typeof ConfidentialiteRoute
   '/infos': typeof InfosRoute
   '/invitation': typeof InvitationRoute
+  '/reponse': typeof ReponseRoute
   '/lien/$token': typeof LienTokenRoute
 }
 export interface FileRoutesByTo {
@@ -61,6 +68,7 @@ export interface FileRoutesByTo {
   '/confidentialite': typeof ConfidentialiteRoute
   '/infos': typeof InfosRoute
   '/invitation': typeof InvitationRoute
+  '/reponse': typeof ReponseRoute
   '/lien/$token': typeof LienTokenRoute
 }
 export interface FileRoutesById {
@@ -70,6 +78,7 @@ export interface FileRoutesById {
   '/confidentialite': typeof ConfidentialiteRoute
   '/infos': typeof InfosRoute
   '/invitation': typeof InvitationRoute
+  '/reponse': typeof ReponseRoute
   '/lien/$token': typeof LienTokenRoute
 }
 export interface FileRouteTypes {
@@ -80,6 +89,7 @@ export interface FileRouteTypes {
     | '/confidentialite'
     | '/infos'
     | '/invitation'
+    | '/reponse'
     | '/lien/$token'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -88,6 +98,7 @@ export interface FileRouteTypes {
     | '/confidentialite'
     | '/infos'
     | '/invitation'
+    | '/reponse'
     | '/lien/$token'
   id:
     | '__root__'
@@ -96,6 +107,7 @@ export interface FileRouteTypes {
     | '/confidentialite'
     | '/infos'
     | '/invitation'
+    | '/reponse'
     | '/lien/$token'
   fileRoutesById: FileRoutesById
 }
@@ -105,6 +117,7 @@ export interface RootRouteChildren {
   ConfidentialiteRoute: typeof ConfidentialiteRoute
   InfosRoute: typeof InfosRoute
   InvitationRoute: typeof InvitationRoute
+  ReponseRoute: typeof ReponseRoute
   LienTokenRoute: typeof LienTokenRoute
 }
 
@@ -145,6 +158,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof InvitationRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/reponse': {
+      id: '/reponse'
+      path: '/reponse'
+      fullPath: '/reponse'
+      preLoaderRoute: typeof ReponseRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/lien/$token': {
       id: '/lien/$token'
       path: '/lien/$token'
@@ -161,6 +181,7 @@ const rootRouteChildren: RootRouteChildren = {
   ConfidentialiteRoute: ConfidentialiteRoute,
   InfosRoute: InfosRoute,
   InvitationRoute: InvitationRoute,
+  ReponseRoute: ReponseRoute,
   LienTokenRoute: LienTokenRoute,
 }
 export const routeTree = rootRouteImport

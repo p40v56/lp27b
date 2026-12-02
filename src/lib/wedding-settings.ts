@@ -22,6 +22,10 @@ export type WeddingSettings = {
   defaultLanguage: WeddingLocale;
 };
 
+/** A dish can carry a full menu line; a reply stores at most this many characters. */
+export const mealNameLimit = 200;
+export const mealCountLimit = 20;
+
 const isoDate = /^\d{4}-\d{2}-\d{2}$/;
 
 /** A real calendar date written YYYY-MM-DD; anything else, including 30 February, is refused. */
@@ -61,9 +65,9 @@ export function readSettings(values: unknown): WeddingSettings {
     songCutoff: text(source["song_cutoff"], 40),
     mealOptions: Array.isArray(meals)
       ? meals
-          .map((meal) => text(meal, 80))
+          .map((meal) => text(meal, mealNameLimit))
           .filter(Boolean)
-          .slice(0, 12)
+          .slice(0, mealCountLimit)
       : [],
     songRequired: source["song_required"] === true,
     rsvpOpen: source["rsvp_enabled"] !== false,

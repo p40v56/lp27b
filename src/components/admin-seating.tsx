@@ -99,7 +99,7 @@ export function SeatingManager({
           variant="outline"
           onClick={async () => {
             const QR = await import("qrcode");
-            const url = await QR.toDataURL(`${window.location.origin}/invitation#seating`, {
+            const url = await QR.toDataURL(`${window.location.origin}/reponse#seating`, {
               width: 1024,
             });
             const a = document.createElement("a");

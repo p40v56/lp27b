@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { requireSupabaseAuth } from '@/integrations/supabase/auth-middleware';
 import { allowedPhoto, groupState, guestText, missingReplies, normalizeContact, uniqueDestinations } from './wedding-rules';
 import { isSpotifyImageUrl, isSpotifyTrackId } from './spotify-search';
-import { isWeddingDay, readSettings, validDate, validTimeZone, zonedTimeToInstant } from './wedding-settings';
+import { isWeddingDay, mealCountLimit, mealNameLimit, readSettings, validDate, validTimeZone, zonedTimeToInstant } from './wedding-settings';
 import { invitationInput, recipientIdentityChanged } from './invitation-input';
 import { guestContactInput } from './guest-contact-input';
 import type { Database } from '@/integrations/supabase/types';
@@ -140,7 +140,7 @@ const manageSchema = z.discriminatedUnion('kind',[
     z.object({kind:z.literal('photo'),id:uuid,state:z.enum(['approved','rejected','awaiting'])}),
     z.object({kind:z.literal('publishEvent'),id:uuid,published:z.boolean()}),
     // Only the keys present are changed; every other setting is left as it is.
-    z.object({kind:z.literal('settings'),values:z.object({coupleNames:z.string().trim().max(120),weddingDate:dateOrEmpty,weddingVenue:z.string().trim().max(300),weddingTimeZone:z.string().max(80).refine(v=>!!validTimeZone(v),'Fuseau horaire invalide.'),rsvpDeadline:dateOrEmpty,songCutoff:z.string().max(40).regex(/^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,3})?(Z|[+-]\d{2}:\d{2}))?$/),mealOptions:z.array(z.string().trim().min(1).max(80)).max(12),songRequired:z.boolean(),rsvpOpen:z.boolean(),seatingPublished:z.boolean(),seatingDate:z.string().max(100),weddingDayMode:z.enum(['auto','on','off']),defaultLanguage:locales}).partial()}),
+    z.object({kind:z.literal('settings'),values:z.object({coupleNames:z.string().trim().max(120),weddingDate:dateOrEmpty,weddingVenue:z.string().trim().max(300),weddingTimeZone:z.string().max(80).refine(v=>!!validTimeZone(v),'Fuseau horaire invalide.'),rsvpDeadline:dateOrEmpty,songCutoff:z.string().max(40).regex(/^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,3})?(Z|[+-]\d{2}:\d{2}))?$/),mealOptions:z.array(z.string().trim().min(1).max(mealNameLimit)).max(mealCountLimit),songRequired:z.boolean(),rsvpOpen:z.boolean(),seatingPublished:z.boolean(),seatingDate:z.string().max(100),weddingDayMode:z.enum(['auto','on','off']),defaultLanguage:locales}).partial()}),
     z.object({kind:z.literal('event'),id:uuid.optional(),name:textMap,venue:textMap,startsLocal:z.string().max(16),timeZone:z.string().min(1).max(80),published:z.boolean()}),
     z.object({kind:z.literal('deleteGuest'),id:uuid}),
   ]);
@@ -152,6 +152,8 @@ export const manageWedding = createServerFn({method:'POST'}).middleware([require
     let createdId='';
     if(data.kind==='group') {
       const values={display_name:data.name,preferred_language:data.locale,plus_one_slots:data.slots};
+      // Changing a group's language moves its recipients to it, so their invitation and messages follow.
+      const previous=data.id?required(checked(await c.from('invitation_groups').select('preferred_language').eq('id',data.id).single())).preferred_language:null;
       if(data.id) {
         const occupied=checked(await c.from('wedding_plus_ones').select('*').eq('group_id',data.id).gt('slot',data.slots).eq('state','registered'))??[];
         if(occupied.length) throw new Error('Une place occupée ne peut pas être supprimée.');
@@ -161,6 +163,7 @@ export const manageWedding = createServerFn({method:'POST'}).middleware([require
       if(current.some(s=>s.slot>data.slots && s.state==='registered')) throw new Error('Une place occupée ne peut pas être supprimée.');
       for(let i=1;i<=data.slots;i++) if(!current.some(s=>s.slot===i)) checked(await c.from('wedding_plus_ones').insert({group_id:group.id,slot:i}));
       checked(await c.from('wedding_plus_ones').delete().eq('group_id',group.id).gt('slot',data.slots));
+      if(previous!==null&&previous!==data.locale) checked(await c.from('invitation_recipients').update({preferred_language:data.locale}).eq('group_id',group.id));
       createdId=group.id;
     }
     if(data.kind==='guest') {

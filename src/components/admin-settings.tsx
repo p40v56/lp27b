@@ -1,13 +1,14 @@
 import { useState, type FormEvent } from "react";
-import { Plus, Save } from "lucide-react";
+import { Plus, Save, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Field, Choice } from "./wedding-fields";
 import { guestText } from "@/lib/wedding-rules";
 import {
   instantToZonedTime,
+  mealCountLimit,
+  mealNameLimit,
   readSettings,
   zonedTimeToInstant,
   type WeddingDayMode,
@@ -47,7 +48,7 @@ export function SettingsManager({
   const [cutoff, setCutoff] = useState(
     instantToZonedTime(saved.songCutoff || null, saved.weddingTimeZone).slice(0, 10),
   );
-  const [meals, setMeals] = useState(saved.mealOptions.join("\n"));
+  const [meals, setMeals] = useState<string[]>(saved.mealOptions);
   const [songRequired, setSongRequired] = useState(saved.songRequired);
   const [rsvpOpen, setRsvpOpen] = useState(saved.rsvpOpen);
   const [mode, setMode] = useState<WeddingDayMode>(saved.weddingDayMode);
@@ -72,10 +73,7 @@ export function SettingsManager({
         rsvpDeadline: deadline,
         // Songs close at the end of the chosen day, on the venue's clock.
         songCutoff: cutoff ? (zonedTimeToInstant(`${cutoff}T23:59`, zone) ?? "") : "",
-        mealOptions: meals
-          .split("\n")
-          .map((meal) => meal.trim())
-          .filter(Boolean),
+        mealOptions: meals.map((meal) => meal.trim()).filter(Boolean),
         songRequired,
         rsvpOpen,
         weddingDayMode: mode,
@@ -135,13 +133,44 @@ export function SettingsManager({
         </fieldset>
         <fieldset className="grid gap-5 sm:grid-cols-2">
           <legend className="mb-5 font-display text-2xl">Réponses et chansons</legend>
-          <Field label="Choix de repas proposés (un par ligne ; vide = texte libre)">
-            <Textarea
-              value={meals}
-              onChange={(e) => setMeals(e.target.value)}
-              className="min-h-28"
-            />
-          </Field>
+          <div className="space-y-3 sm:col-span-2">
+            <p className="text-sm">Plats proposés aux invités</p>
+            {meals.map((meal, index) => (
+              <div key={index} className="flex gap-2">
+                <Input
+                  aria-label={`Plat ${index + 1}`}
+                  placeholder={`Plat ${index + 1}`}
+                  value={meal}
+                  maxLength={mealNameLimit}
+                  onChange={(e) =>
+                    setMeals((all) => all.map((value, i) => (i === index ? e.target.value : value)))
+                  }
+                />
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  aria-label={`Retirer le plat ${index + 1}`}
+                  title="Retirer ce plat"
+                  onClick={() => setMeals((all) => all.filter((_, i) => i !== index))}
+                >
+                  <Trash2 />
+                </Button>
+              </div>
+            ))}
+            <Button
+              type="button"
+              variant="outline"
+              disabled={meals.length >= mealCountLimit}
+              onClick={() => setMeals((all) => [...all, ""])}
+            >
+              <Plus />
+              Ajouter un plat
+            </Button>
+            <p className="text-xs text-muted-foreground">
+              Sans plat dans cette liste, les invités écrivent leur choix librement.
+            </p>
+          </div>
           <div className="space-y-5">
             <Field label="Dernier jour pour modifier les chansons">
               <Input type="date" value={cutoff} onChange={(e) => setCutoff(e.target.value)} />
