@@ -1,0 +1,343 @@
+import { createServerFn } from '@tanstack/react-start';
+import { z } from 'zod';
+import { requireSupabaseAuth } from '@/integrations/supabase/auth-middleware';
+import { allowedPhoto, groupState, guestText, missingReplies, normalizeContact, uniqueDestinations } from './wedding-rules';
+import { isSpotifyImageUrl, isSpotifyTrackId } from './spotify-search';
+import { isWeddingDay, readSettings, validDate, validTimeZone, zonedTimeToInstant } from './wedding-settings';
+import { invitationInput, recipientIdentityChanged } from './invitation-input';
+import { guestContactInput } from './guest-contact-input';
+import type { Database } from '@/integrations/supabase/types';
+import type { SupabaseClient } from '@supabase/supabase-js';
+
+type Client = SupabaseClient<Database>;
+const locales = z.enum(['fr','en','ar','ar-Latn']);
+const uuid = z.string().uuid();
+async function assertAdmin(client: Client) {
+  const { data, error }=await client.rpc('wedding_is_admin');
+  if(error || !data) throw new Error('Accès administrateur et seconde vérification requis.');
+}
+async function assertGroup(client: Client, id: string) {
+  const {data,error}=await client.rpc('wedding_can_access_group',{target_group:id});
+  if(error || !data) throw new Error('Invitation indisponible.');
+}
+function checked<T>(result: {data:T;error:{message:string}|null}): T { if(result.error) throw new Error(result.error.message);return result.data; }
+function required<T>(value:T): NonNullable<T> { if(value===null || value===undefined) throw new Error('Enregistrement indisponible.'); return value; }
+async function photoUrls(client: Client, rows: Database['public']['Tables']['wedding_photos']['Row'][]) {
+  const {supabaseAdmin}=await import('@/integrations/supabase/client.server');
+  // Rows have already passed the caller's RLS before signing.
+  return Promise.all(rows.map(async row => {
+    const {data}=await supabaseAdmin.storage.from('wedding-private').createSignedUrl(row.storage_path,120);
+    const signed=data?.signedUrl;
+    const runtime=process.env['SUPABASE_URL'];
+    const browser=import.meta.env['VITE_SUPABASE_URL'];
+    const url=signed && runtime && browser ? signed.replace(runtime.replace(/\/+$/,''),browser.replace(/\/+$/,'')) : signed??'';
+    return {...row,url};
+  }));
+}
+export const guestInvitation = createServerFn({method:'POST'}).middleware([requireSupabaseAuth])
+  .inputValidator((input:unknown)=>z.object({groupId:uuid.optional()}).parse(input))
+  .handler(async({data,context})=>{
+    const client=context.supabase;
+    const recipientResult=await client.from('invitation_recipients').select('id,group_id,name,preferred_language,sign_in_email').eq('user_id',context.userId).is('revoked_at',null).maybeSingle();
+    const recipient=checked(recipientResult);
+    const id=data.groupId ?? recipient?.group_id;
+    if(!id) throw new Error('Invitation indisponible.');
+    await assertGroup(client,id);
+    const [group,guests,events,eligibility,responses,songs,contacts,slots,sections,tables,seats,photos]=await Promise.all([
+      client.from('invitation_groups').select('*').eq('id',id).single(),
+      client.from('wedding_guests').select('*').eq('group_id',id),
+      client.from('wedding_events').select('*').eq('published',true).order('starts_at'),
+      client.from('event_eligibility').select('*'),
+      client.from('wedding_responses').select('*').eq('group_id',id),
+      client.from('wedding_songs').select('*').eq('group_id',id),
+      client.from('wedding_contacts').select('*').eq('group_id',id),
+      client.from('wedding_plus_ones').select('*').eq('group_id',id),
+      client.from('wedding_sections').select('*').eq('published',true).order('position'),
+      client.from('wedding_tables').select('*'),client.from('wedding_seats').select('*'),
+      client.from('wedding_photos').select('*').order('created_at',{ascending:false}),
+    ]);
+    const ownGuests=checked(guests) ?? [];
+    const ownEligibility=(checked(eligibility) ?? []).filter(e=>ownGuests.some(g=>g.id===e.guest_id));
+    const ownEvents=(checked(events) ?? []).filter(e=>ownEligibility.some(x=>x.event_id===e.id));
+    const {supabaseAdmin}=await import('@/integrations/supabase/client.server');
+    const settings=required(checked(await supabaseAdmin.from('wedding_settings').select('values').single()));
+    const config=readSettings(settings.values);
+    const art=checked(await supabaseAdmin.storage.from('wedding-private').createSignedUrl('invitation/chateau.webp',3600));
+    const postcardUrl=art?.signedUrl?.replace(process.env['SUPABASE_URL']??'',import.meta.env['VITE_SUPABASE_URL']??'')??'';
+    // Names, date, venue and deadline are private: they are read here, after the
+    // invitation check, and never placed in public pages or the code bundle.
+    const guestSettings={seatingPublished:config.seatingPublished,seatingDate:config.seatingDate,weddingDay:isWeddingDay(config),defaultLanguage:config.defaultLanguage,coupleNames:config.coupleNames,weddingDate:config.weddingDate,weddingVenue:config.weddingVenue,rsvpDeadline:config.rsvpDeadline,songCutoff:config.songCutoff,mealOptions:config.mealOptions,songRequired:config.songRequired,rsvpOpen:config.rsvpOpen};
+    return {viewerId:context.userId,postcardUrl,recipient,group:required(checked(group)),guests:ownGuests,events:ownEvents,eligibility:ownEligibility.filter(e=>ownEvents.some(v=>v.id===e.event_id)),responses:checked(responses) ?? [],songs:checked(songs) ?? [],contacts:checked(contacts) ?? [],slots:checked(slots) ?? [],sections:checked(sections) ?? [],tables:checked(tables) ?? [],seats:checked(seats) ?? [],photos:await photoUrls(client,checked(photos) ?? []),settings:guestSettings};
+  });
+export type InvitationData = Awaited<ReturnType<typeof guestInvitation>>;
+
+export const saveGuestResponse = createServerFn({method:'POST'}).middleware([requireSupabaseAuth])
+  .inputValidator((input:unknown)=>z.object({guestId:uuid,eventId:uuid,attending:z.boolean(),meal:z.string().max(200),dietary:z.string().max(1000),name:z.string().max(200),version:z.number().int().min(0)}).parse(input))
+  .handler(async({data,context})=>{const guest=required(checked(await context.supabase.from('wedding_guests').select('email,whatsapp').eq('id',data.guestId).single()));if(!guest.email&&!guest.whatsapp)throw new Error('E-mail ou WhatsApp requis.');return checked(await context.supabase.rpc('wedding_save_response',{p_guest:data.guestId,p_event:data.eventId,p_attending:data.attending,p_meal:data.meal,p_dietary:data.dietary,p_name:data.name,p_version:data.version}));});
+
+export const saveGuestContact=createServerFn({method:'POST'}).middleware([requireSupabaseAuth]).inputValidator((input:unknown)=>guestContactInput.parse(input)).handler(async({data,context})=>checked(await context.supabase.rpc('wedding_save_guest_contact',{p_guest:data.guestId,p_first:data.firstName,p_last:data.lastName,p_email:data.email?normalizeContact('email',data.email):'',p_whatsapp:data.whatsapp?normalizeContact('whatsapp',data.whatsapp):'',p_consent:data.consent})));
+
+export const savePlusOne = createServerFn({method:'POST'}).middleware([requireSupabaseAuth])
+  .inputValidator((input:unknown)=>z.object({id:uuid,name:z.string().trim().max(200),declined:z.boolean(),version:z.number().int().positive()}).parse(input))
+  .handler(async({data,context})=>checked(await context.supabase.rpc('wedding_save_plus_one',{p_slot:data.id,p_name:data.name,p_declined:data.declined,p_version:data.version})));
+
+export const updateGuestDetails = createServerFn({method:'POST'}).middleware([requireSupabaseAuth])
+  .inputValidator((input:unknown)=>z.discriminatedUnion('kind',[
+    z.object({kind:z.literal('song'),groupId:uuid,guestId:uuid,title:z.string().trim().min(1).max(200),artist:z.string().max(200),trackUrl:z.string().regex(/^https:\/\/open\.spotify\.com\/track\/[A-Za-z0-9]+(?:\?[^\s]*)?$/).optional(),trackId:z.string().refine(isSpotifyTrackId).optional(),coverUrl:z.string().max(500).refine(isSpotifyImageUrl).optional()}),
+    z.object({kind:z.literal('removeSong'),groupId:uuid,id:uuid}),
+    z.object({kind:z.literal('contact'),groupId:uuid,channel:z.enum(['email','whatsapp']),destination:z.string().max(254),consent:z.boolean()}),
+    z.object({kind:z.literal('removeContact'),groupId:uuid,id:uuid}),
+    z.object({kind:z.literal('language'),groupId:uuid,locale:locales}),
+  ]).parse(input))
+  .handler(async({data,context})=>{
+    await assertGroup(context.supabase,data.groupId);
+    const c=context.supabase;
+    if(data.kind==='song') checked(await c.from('wedding_songs').insert({group_id:data.groupId,guest_id:data.guestId,title:data.title,artist:data.artist,track_url:data.trackUrl??null,track_id:data.trackId??null,cover_url:data.coverUrl??null}));
+    if(data.kind==='removeSong') checked(await c.from('wedding_songs').delete().eq('id',data.id).eq('group_id',data.groupId));
+    if(data.kind==='contact') {
+      if(data.channel==='whatsapp' && !data.consent) throw new Error('Confirmation du propriétaire du numéro requise.');
+      checked(await c.from('wedding_contacts').upsert({group_id:data.groupId,channel:data.channel,destination:normalizeContact(data.channel,data.destination),consent_at:data.consent?new Date().toISOString():null,confirmed_by:context.userId},{onConflict:'group_id,channel,destination'}));
+    }
+    if(data.kind==='removeContact') checked(await c.from('wedding_contacts').delete().eq('id',data.id).eq('group_id',data.groupId));
+    if(data.kind==='language') {
+      const {supabaseAdmin}=await import('@/integrations/supabase/client.server');
+      checked(await supabaseAdmin.from('invitation_recipients').update({preferred_language:data.locale}).eq('user_id',context.userId).eq('group_id',data.groupId));
+    }
+    return {saved:true};
+  });
+
+export const weddingManagement = createServerFn({method:'POST'}).middleware([requireSupabaseAuth]).handler(async({context})=>{
+  const c=context.supabase;await assertAdmin(c);
+  const [groups,guests,recipients,events,eligibility,responses,songs,contacts,slots,sections,tables,seats,photos,sends,deliveries,settings,audit]=await Promise.all([
+    c.from('invitation_groups').select('*').order('display_name'),c.from('wedding_guests').select('*').order('name'),c.from('invitation_recipients').select('id,group_id,name,sign_in_email,recipient_slot,preferred_language,revoked_at,user_id'),c.from('wedding_events').select('*'),c.from('event_eligibility').select('*'),c.from('wedding_responses').select('*'),c.from('wedding_songs').select('*'),c.from('wedding_contacts').select('*'),c.from('wedding_plus_ones').select('*'),c.from('wedding_sections').select('*').order('position'),c.from('wedding_tables').select('*'),c.from('wedding_seats').select('*'),c.from('wedding_photos').select('*').order('created_at',{ascending:false}),c.from('wedding_sends').select('*').order('created_at',{ascending:false}),c.from('wedding_deliveries').select('*'),c.from('wedding_settings').select('values').single(),c.from('wedding_audit_log').select('*').order('recorded_at',{ascending:false}).limit(300),
+  ]);
+  return {groups:checked(groups)??[],guests:checked(guests)??[],recipients:checked(recipients)??[],events:checked(events)??[],eligibility:checked(eligibility)??[],responses:checked(responses)??[],songs:checked(songs)??[],contacts:checked(contacts)??[],slots:checked(slots)??[],sections:checked(sections)??[],tables:checked(tables)??[],seats:checked(seats)??[],photos:await photoUrls(c,checked(photos)??[]),sends:checked(sends)??[],deliveries:checked(deliveries)??[],settings:required(checked(settings)).values,audit:checked(audit)??[]};
+});
+export type ManagementData=Awaited<ReturnType<typeof weddingManagement>>;
+export const createGuestInvitation = createServerFn({method:'POST'}).middleware([requireSupabaseAuth])
+ .inputValidator((input:unknown)=>invitationInput.parse(input))
+ .handler(async({data,context})=>{
+   await assertAdmin(context.supabase);
+   const result=checked(await context.supabase.rpc('wedding_create_invitation',{
+     // Generated RPC types omit SQL nullability; null means create a new group.
+     p_group:data.groupId as string,p_group_name:data.groupName,p_name:data.name,p_email:data.email,
+     p_language:data.locale,p_companions:data.companions,p_events:data.events,p_slots:data.slots,
+   }));
+   return z.object({groupId:uuid,recipientId:uuid}).parse(result);
+ });
+const textMap=z.partialRecord(locales,z.string().max(20000));
+const dateOrEmpty=z.string().refine(v=>v===''||!!validDate(v),'Date invalide.');
+const settingKeys={coupleNames:'couple_names',weddingDate:'wedding_date',weddingVenue:'wedding_venue',weddingTimeZone:'wedding_time_zone',rsvpDeadline:'rsvp_deadline',songCutoff:'song_cutoff',mealOptions:'meal_options',songRequired:'song_required',rsvpOpen:'rsvp_enabled',seatingPublished:'seating_published',seatingDate:'seating_date',weddingDayMode:'wedding_day_mode',defaultLanguage:'default_language'} as const;
+const manageSchema = z.discriminatedUnion('kind',[
+    z.object({kind:z.literal('group'),id:uuid.optional(),name:z.string().trim().min(1).max(200),locale:locales,slots:z.number().int().min(0).max(10)}),
+    z.object({kind:z.literal('guest'),id:uuid.optional(),groupId:uuid,name:z.string().trim().min(1).max(200),events:z.array(uuid)}),
+    z.object({kind:z.literal('recipient'),id:uuid.optional(),groupId:uuid,name:z.string().trim().min(1).max(200),email:z.string().email(),slot:z.number().int().min(1).max(2),locale:locales}),
+    z.object({kind:z.literal('revoke'),id:uuid}),
+    z.object({kind:z.literal('deleteGroup'),id:uuid}),
+    z.object({kind:z.literal('section'),id:uuid,title:textMap,body:textMap,published:z.boolean()}),
+    z.object({kind:z.literal('table'),id:uuid.optional(),name:z.string().trim().min(1).max(100),capacity:z.number().int().min(1).max(40),x:z.number().int().min(0).max(100),y:z.number().int().min(0).max(100)}),
+    z.object({kind:z.literal('seat'),guestId:uuid,tableId:uuid.nullable()}),
+    z.object({kind:z.literal('photo'),id:uuid,state:z.enum(['approved','rejected','awaiting'])}),
+    z.object({kind:z.literal('publishEvent'),id:uuid,published:z.boolean()}),
+    // Only the keys present are changed; every other setting is left as it is.
+    z.object({kind:z.literal('settings'),values:z.object({coupleNames:z.string().trim().max(120),weddingDate:dateOrEmpty,weddingVenue:z.string().trim().max(300),weddingTimeZone:z.string().max(80).refine(v=>!!validTimeZone(v),'Fuseau horaire invalide.'),rsvpDeadline:dateOrEmpty,songCutoff:z.string().max(40).regex(/^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,3})?(Z|[+-]\d{2}:\d{2}))?$/),mealOptions:z.array(z.string().trim().min(1).max(80)).max(12),songRequired:z.boolean(),rsvpOpen:z.boolean(),seatingPublished:z.boolean(),seatingDate:z.string().max(100),weddingDayMode:z.enum(['auto','on','off']),defaultLanguage:locales}).partial()}),
+    z.object({kind:z.literal('event'),id:uuid.optional(),name:textMap,venue:textMap,startsLocal:z.string().max(16),timeZone:z.string().min(1).max(80),published:z.boolean()}),
+    z.object({kind:z.literal('deleteGuest'),id:uuid}),
+  ]);
+export type ManageInput = z.infer<typeof manageSchema>;
+export const manageWedding = createServerFn({method:'POST'}).middleware([requireSupabaseAuth])
+  .inputValidator((input:unknown)=>manageSchema.parse(input))
+  .handler(async({data,context})=>{
+    const c=context.supabase; await assertAdmin(c);
+    let createdId='';
+    if(data.kind==='group') {
+      const values={display_name:data.name,preferred_language:data.locale,plus_one_slots:data.slots};
+      if(data.id) {
+        const occupied=checked(await c.from('wedding_plus_ones').select('*').eq('group_id',data.id).gt('slot',data.slots).eq('state','registered'))??[];
+        if(occupied.length) throw new Error('Une place occupée ne peut pas être supprimée.');
+      }
+      const group=required(checked(data.id?await c.from('invitation_groups').update(values).eq('id',data.id).select().single():await c.from('invitation_groups').insert(values).select().single()));
+      const current=checked(await c.from('wedding_plus_ones').select('*').eq('group_id',group.id)) ?? [];
+      if(current.some(s=>s.slot>data.slots && s.state==='registered')) throw new Error('Une place occupée ne peut pas être supprimée.');
+      for(let i=1;i<=data.slots;i++) if(!current.some(s=>s.slot===i)) checked(await c.from('wedding_plus_ones').insert({group_id:group.id,slot:i}));
+      checked(await c.from('wedding_plus_ones').delete().eq('group_id',group.id).gt('slot',data.slots));
+      createdId=group.id;
+    }
+    if(data.kind==='guest') {
+      const values={name:data.name,group_id:data.groupId};
+      const guest=required(checked(data.id?await c.from('wedding_guests').update(values).eq('id',data.id).eq('group_id',data.groupId).select().single():await c.from('wedding_guests').insert(values).select().single()));
+      // Only removed eligibility rows are deleted; saved responses and songs remain.
+      const existing=checked(await c.from('event_eligibility').select('*').eq('guest_id',guest.id)) ?? [];
+      for(const e of existing) if(!data.events.includes(e.event_id)) checked(await c.from('event_eligibility').delete().eq('guest_id',guest.id).eq('event_id',e.event_id));
+      for(const eventId of data.events) if(!existing.some(e=>e.event_id===eventId)) checked(await c.from('event_eligibility').insert({guest_id:guest.id,event_id:eventId}));
+      createdId=guest.id;
+    }
+    if(data.kind==='recipient') {
+      const previous=data.id?required(checked(await c.from('invitation_recipients').select('sign_in_email').eq('id',data.id).eq('group_id',data.groupId).single())):null;
+      const changed=previous&&recipientIdentityChanged(previous.sign_in_email,data.email);
+      const values={group_id:data.groupId,name:data.name,sign_in_email:data.email.trim().toLowerCase(),recipient_slot:data.slot,preferred_language:data.locale,...(changed?{user_id:null,token_hash:null,revoked_at:new Date().toISOString(),access_valid_after:new Date().toISOString()}:{})};
+      checked(data.id?await c.from('invitation_recipients').update(values).eq('id',data.id):await c.from('invitation_recipients').insert(values));
+    }
+    if(data.kind==='revoke') checked(await c.from('invitation_recipients').update({revoked_at:new Date().toISOString(),token_hash:null,access_valid_after:new Date().toISOString()}).eq('id',data.id));
+    if(data.kind==='deleteGroup') checked(await c.from('invitation_groups').delete().eq('id',data.id));
+    if(data.kind==='section') checked(await c.from('wedding_sections').update({title:data.title,body:data.body,published:data.published}).eq('id',data.id));
+    if(data.kind==='publishEvent') checked(await c.from('wedding_events').update({published:data.published}).eq('id',data.id));
+    if(data.kind==='table') {const values={name:data.name,capacity:data.capacity,x:data.x,y:data.y};checked(data.id?await c.from('wedding_tables').update(values).eq('id',data.id):await c.from('wedding_tables').insert(values));}
+    if(data.kind==='seat') {
+      if(!data.tableId) checked(await c.from('wedding_seats').delete().eq('guest_id',data.guestId));
+      else {
+        const guest=required(checked(await c.from('wedding_guests').select('*').eq('id',data.guestId).single()));
+        checked(await c.rpc('wedding_assign_seat',{p_guest:guest.id,p_table:data.tableId}));
+      }
+    }
+    if(data.kind==='photo') checked(await c.from('wedding_photos').update({state:data.state}).eq('id',data.id));
+    if(data.kind==='settings') {
+      const current=required(checked(await c.from('wedding_settings').select('values').single())).values;
+      const obj=current && typeof current==='object' && !Array.isArray(current)?current:{};
+      const changes:Record<string,string|boolean|string[]>={};
+      for(const [key,value] of Object.entries(data.values)) if(value!==undefined) changes[settingKeys[key as keyof typeof settingKeys]]=value;
+      // The older manual switch stays in step for anything that still reads it.
+      if(data.values.weddingDayMode) changes['wedding_day']=data.values.weddingDayMode==='on';
+      checked(await c.from('wedding_settings').update({values:{...obj,...changes}}).eq('id',true));
+    }
+    if(data.kind==='event') {
+      const startsAt=data.startsLocal?zonedTimeToInstant(data.startsLocal,data.timeZone):null;
+      if(data.startsLocal&&!startsAt) throw new Error('Date ou fuseau horaire invalide.');
+      if(!validTimeZone(data.timeZone)) throw new Error('Fuseau horaire invalide.');
+      if(!guestText(data.name,'fr')&&!guestText(data.name,'en')) throw new Error('Nom de l’événement requis.');
+      const values={name:data.name,venue:data.venue,starts_at:startsAt,time_zone:data.timeZone,published:data.published};
+      if(data.id) checked(await c.from('wedding_events').update(values).eq('id',data.id));
+      else {
+        // Guests' accounts hold no right to create events; the administrator check above precedes this privileged insert.
+        const {supabaseAdmin}=await import('@/integrations/supabase/client.server');
+        const created=required(checked(await supabaseAdmin.from('wedding_events').insert(values).select('id').single()));
+        return {saved:true,id:created.id};
+      }
+    }
+    if(data.kind==='deleteGuest') {
+      // Removing a registered companion frees the additional place for a new answer.
+      checked(await c.from('wedding_plus_ones').update({state:'unanswered',guest_id:null}).eq('guest_id',data.id));
+      checked(await c.from('wedding_guests').delete().eq('id',data.id));
+    }
+    return {saved:true,id:createdId};
+  });
+
+export const prepareMessage = createServerFn({method:'POST'}).middleware([requireSupabaseAuth])
+ .inputValidator((input:unknown)=>z.object({groups:z.array(uuid).min(1),subject:z.string().trim().min(1).max(200),body:z.string().trim().min(1).max(10000),channels:z.array(z.enum(['email','whatsapp'])).min(1),kind:z.enum(['announcement','reminder','invitation','seating']),record:z.boolean()}).parse(input))
+ .handler(async({data,context})=>{
+   const c=context.supabase;await assertAdmin(c);
+   const contacts=checked(await c.from('wedding_contacts').select('*').in('group_id',data.groups)) ?? [];
+   const recipients=checked(await c.from('invitation_recipients').select('sign_in_email,group_id,preferred_language,revoked_at').in('group_id',data.groups).is('revoked_at',null)) ?? [];
+   // A reminder goes only to groups that still owe an answer, and names what is missing.
+   const missing=new Map<string,string>();
+   if(data.kind==='reminder') {
+     const [guests,eligibility,responses,slots,events]=await Promise.all([c.from('wedding_guests').select('id,name,group_id').in('group_id',data.groups),c.from('event_eligibility').select('*'),c.from('wedding_responses').select('guest_id,event_id,attending,group_id').in('group_id',data.groups),c.from('wedding_plus_ones').select('group_id,state,guest_id').in('group_id',data.groups),c.from('wedding_events').select('id,name')]);
+     const allSlots=checked(slots)??[],allGuests=checked(guests)??[];
+     for(const groupId of data.groups) {
+       const groupSlots=allSlots.filter(s=>s.group_id===groupId);
+       const members=allGuests.filter(g=>g.group_id===groupId&&!groupSlots.some(s=>s.guest_id===g.id&&s.state==='declined'));
+       const eligible=(checked(eligibility)??[]).filter(e=>members.some(g=>g.id===e.guest_id));
+       const replies=(checked(responses)??[]).filter(r=>r.group_id===groupId);
+       if(groupState(eligible,replies,groupSlots)==='complete') continue;
+       const open=missingReplies(eligible,replies,groupSlots);
+       const lines=open.unanswered.map(e=>`${members.find(g=>g.id===e.guest_id)?.name??''} (${guestText((checked(events)??[]).find(v=>v.id===e.event_id)?.name,'fr')})`);
+       if(open.openSlots) lines.push(`${open.openSlots} place(s) supplémentaire(s)`);
+       if(lines.length) missing.set(groupId,lines.join(', '));
+     }
+   }
+   const personal=data.kind==='invitation'||data.kind==='reminder';
+   const rows=personal ? recipients.filter(r=>data.kind!=='reminder'||missing.has(r.group_id)).map(r=>({channel:'email',destination:r.sign_in_email,consent_at:null,opted_out:false,detail:data.kind==='reminder'?`Manque : ${missing.get(r.group_id)}`:'Lien personnel ajouté à l’envoi'})) : contacts.map(r=>({...r,detail:''}));
+   const destinations=uniqueDestinations(rows.filter(r=>data.channels.includes(r.channel as 'email'|'whatsapp')).map(r=>({channel:r.channel,destination:r.destination,status:r.channel==='whatsapp'?'skipped':'dry_run',reason:[r.channel==='whatsapp'?(r.opted_out?'Désinscrit':!r.consent_at?'Accord absent':'WhatsApp suspendu'):'Simulation : aucun envoi réel',r.detail].filter(Boolean).join(' · ')})));
+   if(data.record) {
+     const send=required(checked(await c.from('wedding_sends').insert({subject:data.subject,body:data.body,kind:data.kind,group_ids:data.groups,channels:data.channels,dry_run:true}).select().single()));
+     if(destinations.length) checked(await c.from('wedding_deliveries').insert(destinations.map(d=>({...d,status:d.status as 'dry_run'|'skipped',send_id:send.id}))));
+   }
+   return {destinations,subject:data.subject,body:data.body,dryRun:true};
+ });
+
+export const uploadWeddingPhoto=createServerFn({method:'POST'}).middleware([requireSupabaseAuth])
+ .inputValidator((input:unknown)=>z.object({groupId:uuid,type:z.enum(['image/jpeg','image/png','image/webp']),base64:z.string().max(21*1024*1024),caption:z.string().max(500)}).parse(input))
+ .handler(async({data,context})=>{
+   await assertGroup(context.supabase,data.groupId);
+   const bytes=Uint8Array.from(atob(data.base64),c=>c.charCodeAt(0));
+   if(!allowedPhoto(data.type,bytes.length)) throw new Error('Photo trop volumineuse ou format non autorisé.');
+   const isJpeg=bytes[0]===255 && bytes[1]===216;
+   const isPng=bytes[0]===137 && bytes[1]===80 && bytes[2]===78 && bytes[3]===71;
+   const isWebp=new TextDecoder().decode(bytes.slice(0,4))==='RIFF' && new TextDecoder().decode(bytes.slice(8,12))==='WEBP';
+   if(!(data.type==='image/jpeg'&&isJpeg || data.type==='image/png'&&isPng || data.type==='image/webp'&&isWebp)) throw new Error('Le fichier ne correspond pas à une photo autorisée.');
+   const {supabaseAdmin}=await import('@/integrations/supabase/client.server');
+   const path=`photos/${data.groupId}/${crypto.randomUUID()}`;
+   checked(await supabaseAdmin.storage.from('wedding-private').upload(path,bytes,{contentType:data.type}));
+   const row=await supabaseAdmin.from('wedding_photos').insert({group_id:data.groupId,uploader_id:context.userId,storage_path:path,caption:data.caption});
+   if(row.error) { await supabaseAdmin.storage.from('wedding-private').remove([path]);throw new Error(row.error.message); }
+   return {saved:true};
+ });
+
+export const issueInvitation = createServerFn({method:'POST'}).middleware([requireSupabaseAuth])
+ .inputValidator((input:unknown)=>z.object({id:uuid}).parse(input))
+ .handler(async({data,context})=>{
+   await assertAdmin(context.supabase);
+   const recipient=required(checked(await context.supabase.from('invitation_recipients').select('*').eq('id',data.id).single()));
+   const {supabaseAdmin}=await import('@/integrations/supabase/client.server');
+   let userId=recipient.user_id;
+   if(userId){
+     const account=await supabaseAdmin.auth.admin.getUserById(userId);
+     if(account.error || !account.data.user || recipientIdentityChanged(account.data.user.email??'',recipient.sign_in_email)) throw new Error('L’adresse de cet accès a changé. Enregistrez à nouveau le destinataire.');
+   }
+   if(!userId) {
+     const created=await supabaseAdmin.auth.admin.createUser({email:recipient.sign_in_email,email_confirm:false});
+     userId=created.data.user?.id??null;
+     if(!userId){
+       for(let page=1;!userId;page++){
+         const accounts=await supabaseAdmin.auth.admin.listUsers({page,perPage:100});
+         if(accounts.error) throw new Error('Impossible de préparer cet accès.');
+         userId=accounts.data.users.find(user=>user.email?.toLowerCase()===recipient.sign_in_email.toLowerCase())?.id??null;
+         if(accounts.data.users.length<100)break;
+       }
+     }
+     if(!userId) throw new Error('Impossible de préparer cet accès.');
+   }
+   const token=Array.from(crypto.getRandomValues(new Uint8Array(32)),n=>n.toString(16).padStart(2,'0')).join('');
+   const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(token))),n=>n.toString(16).padStart(2,'0')).join('');
+   checked(await context.supabase.from('invitation_recipients').update({user_id:userId,token_hash:hash,revoked_at:null,access_valid_after:new Date(Math.ceil(Date.now()/1000)*1000).toISOString()}).eq('id',data.id));
+   return {token};
+ });
+export const claimInvitation=createServerFn({method:'POST'})
+ .inputValidator((input:unknown)=>z.object({token:z.string().regex(/^[a-f0-9]{64}$/)}).parse(input))
+ .handler(async({data})=>{
+   const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(data.token))),n=>n.toString(16).padStart(2,'0')).join('');
+   const {supabaseAdmin}=await import('@/integrations/supabase/client.server');
+   const recipient=checked(await supabaseAdmin.from('invitation_recipients').select('id,sign_in_email,user_id,revoked_at,access_valid_after').eq('token_hash',hash).is('revoked_at',null).maybeSingle());
+   if(!recipient?.user_id) throw new Error('Invitation indisponible.');
+   const delay=new Date(recipient.access_valid_after).getTime()-Date.now();
+   if(delay>0&&delay<=1000) await new Promise(resolve=>setTimeout(resolve,delay+10));
+   const generated=await supabaseAdmin.auth.admin.generateLink({type:'magiclink',email:recipient.sign_in_email});
+   if(generated.error || !generated.data.properties?.hashed_token) throw new Error('Invitation indisponible.');
+   // Never install a guest session on the shared privileged client.
+   const {createClient}=await import('@supabase/supabase-js');
+   const url=process.env['SUPABASE_URL'],key=process.env['SUPABASE_PUBLISHABLE_KEY'];
+   if(!url||!key)throw new Error('Invitation indisponible.');
+   const exchangeClient=createClient(url,key,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}});
+   const verified=await exchangeClient.auth.verifyOtp({type:'magiclink',token_hash:generated.data.properties.hashed_token});
+   if(verified.error || !verified.data.session || verified.data.user?.id!==recipient.user_id) throw new Error('Invitation indisponible.');
+   const stillValid=checked(await supabaseAdmin.from('invitation_recipients').select('id').eq('id',recipient.id).eq('token_hash',hash).eq('user_id',recipient.user_id).is('revoked_at',null).maybeSingle());
+   if(!stillValid)throw new Error('Invitation indisponible.');
+   return {access_token:verified.data.session.access_token,refresh_token:verified.data.session.refresh_token};
+ });
+export const requestGuestCode=createServerFn({method:'POST'})
+ .inputValidator((input:unknown)=>z.object({email:z.string().email()}).parse(input))
+ .handler(async({data})=>{
+   const {supabaseAdmin}=await import('@/integrations/supabase/client.server');
+   const settings=required(checked(await supabaseAdmin.from('wedding_settings').select('values').single())).values;
+   const config=settings&&typeof settings==='object'&&!Array.isArray(settings)?settings:{};
+   if(config['sender_verified']!==true || config['access_email_enabled']!==true || typeof config['sender_email']!=='string') return {status:'setup_required' as const};
+   const recipient=checked(await supabaseAdmin.from('invitation_recipients').select('user_id,sign_in_email').eq('sign_in_email',data.email.toLowerCase()).is('revoked_at',null).maybeSingle());
+   if(!recipient?.user_id) return {status:'sent' as const};
+   const generated=await supabaseAdmin.auth.admin.generateLink({type:'magiclink',email:recipient.sign_in_email});
+   if(generated.error || !generated.data.properties?.email_otp) throw new Error('Envoi indisponible.');
+   const key=process.env['LOVABLE_API_KEY'],connection=process.env['RESEND_API_KEY'];
+   if(!key || !connection) return {status:'setup_required' as const};
+   const result=await fetch('https://connector-gateway.lovable.dev/resend/emails',{method:'POST',headers:{'Content-Type':'application/json',Authorization:`Bearer ${key}`,'X-Connection-Api-Key':connection},body:JSON.stringify({from:config['sender_email'],to:[recipient.sign_in_email],subject:'Invitation privée',text:generated.data.properties.email_otp})});
+   if(!result.ok){const body=await result.text();console.error(`Resend [${result.status}]: ${body}`);throw new Error(`Resend [${result.status}]: ${body}`);}
+   return {status:'sent' as const};
+ });
