@@ -163,15 +163,29 @@
 
 .postcard-page { position: relative; min-height: 100svh; overflow: hidden; isolation: isolate; }
 .postcard-art { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center; z-index: -2; }
-.stationery-frame { position: absolute; inset: 24px; border: 1px solid color-mix(in oklch, var(--stationery-gold) 42%, transparent); pointer-events: none; z-index: -1; }
-.postcard-header { position: relative; display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 42px 56px; }
-.language-button { font-size: 12px; font-weight: 400; min-width: 38px; height: 40px; color: var(--foreground); }
-.language-active { text-decoration: underline; text-underline-offset: 6px; }
-.invitation-entry { font-family: var(--font-display); font-size: 18px; font-weight: 500; gap: 14px; min-height: 44px; background: color-mix(in oklch, var(--background) 80%, transparent); border-radius: 0; }
-.entry-key { color: var(--stationery-gold); font-size: 26px; }
-.postcard-seal { position: absolute; top: 35%; left: 50%; transform: translateX(-50%); display: flex; gap: 18px; align-items: center; color: var(--stationery-gold); }
-.seal-line { width: 56px; height: 1px; background: currentColor; opacity: .65; }
-.seal-ornament { font-family: Georgia, serif; font-size: 40px; }
+/* Public landing: a double gold frame, the monogram, the guest-space entry and the languages. */
+.stationery-frame { position: absolute; inset: 24px; border: 2px solid var(--stationery-gold); pointer-events: none; z-index: -1; }
+.stationery-frame::after { content: ""; position: absolute; inset: 6px; border: 1px solid color-mix(in oklch, var(--stationery-gold) 80%, transparent); }
+.postcard-centre { position: absolute; inset-inline: 0; top: 0; height: 68svh; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 72px 48px 0; text-align: center; }
+.postcard-monogram { width: clamp(200px, 23vw, 340px); height: auto; }
+.postcard-centre .postcard-rule { width: 120px; margin: 18px auto 26px; }
+.invitation-entry { height: auto; min-height: 54px; padding: 0 38px; border: 1px solid var(--stationery-gold); border-radius: 0; background: color-mix(in oklch, var(--invitation-paper) 90%, transparent); box-shadow: 0 0 0 4px color-mix(in oklch, var(--invitation-paper) 75%, transparent), 0 0 0 5px var(--stationery-gold); color: var(--foreground); font-family: var(--font-display); font-size: 21px; font-weight: 600; letter-spacing: .16em; text-transform: uppercase; transition: background-color .2s, color .2s; }
+.invitation-entry:hover, .invitation-entry:focus-visible { background: var(--stationery-gold); color: var(--invitation-paper); }
+.postcard-languages { display: flex; flex-wrap: wrap; justify-content: center; margin-top: 26px; }
+.language-choice { position: relative; min-height: 44px; padding: 0 16px; border: 0; background: none; color: var(--foreground); font-family: var(--font-display); font-size: 18px; font-weight: 500; cursor: pointer; }
+.language-choice + .language-choice::before { content: ""; position: absolute; inset-inline-start: -2px; top: 50%; width: 4px; height: 4px; border-radius: 50%; background: var(--stationery-gold); transform: translateY(-50%); }
+.language-choice[aria-pressed="true"] { font-weight: 600; text-decoration: underline; text-decoration-color: var(--stationery-gold); text-decoration-thickness: 2px; text-underline-offset: 8px; }
+.language-choice:hover { color: var(--stationery-gold); }
+.language-choice:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+[dir="rtl"] .invitation-entry { letter-spacing: 0; font-size: 23px; }
+@media (max-width: 640px) {
+  .stationery-frame { inset: 12px; }
+  .stationery-frame::after { inset: 4px; }
+  .postcard-centre { height: 66svh; padding: 56px 28px 0; }
+  .invitation-entry { min-height: 50px; padding: 0 26px; font-size: 18px; letter-spacing: .12em; }
+  .language-choice { padding: 0 12px; font-size: 17px; }
+}
+@media (prefers-reduced-motion: reduce) { .invitation-entry { transition: none; } }
 .wedding-section { padding-block: 48px; border-bottom: 1px solid var(--border); }
 .wedding-eyebrow { margin-bottom: 12px; color: var(--stationery-gold); font-size: 32px; }
 .private-welcome { position: relative; min-height: 65svh; display: grid; place-items: center; overflow: hidden; }
@@ -182,11 +196,6 @@
 .seating-table-own { border-color: var(--primary); background: color-mix(in oklch, var(--primary) 6%, var(--background)); }
 @media (max-width: 640px) {
   .postcard-art { object-fit: cover; object-position: center bottom; }
-  .stationery-frame { inset: 12px; }
-  .postcard-header { flex-direction: column; padding: 28px 20px; gap: 10px; }
-  .invitation-entry { font-size: 17px; }
-  .postcard-seal { top: 36%; }
-  .seal-line { width: 34px; }
 }
 
 /* Private stationery: all original artwork remains access-controlled. */

@@ -108,11 +108,7 @@ export function GuestAccess({ locale }: { locale: WeddingLocale }) {
     <Dialog onOpenChange={reset}>
       <DialogTrigger asChild>
         <Button variant="ghost" className="invitation-entry">
-          <span className="entry-key" aria-hidden="true">
-            ⌁
-          </span>
           {copy.signIn}
-          <span aria-hidden="true">↗</span>
         </Button>
       </DialogTrigger>
       <DialogContent className="max-w-md p-8" dir={localeDirection(locale)}>
