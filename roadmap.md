@@ -18,7 +18,8 @@
 - [x] Enable Philippe's restricted temporary administrator-code test; provider accepted a code sent through the Administration page.
 - [ ] Activate official sending from mariage@lp27.fr — waiting for Resend to verify lp27.fr.
 - [ ] Verify Philippe's complete email-code and MFA sign-in — waiting for Philippe to enter his personal codes.
-- [ ] Connect Spotify song search — waiting for the Spotify developer application credentials.
+- [x] Build Spotify catalogue search behind an authenticated server function; a found song adds itself with title, artist and link, and the section stays usable without credentials.
+- [ ] Enable Spotify catalogue search — waiting for the Spotify developer application credentials.
 - [x] Keep WhatsApp and invitation/announcement sending paused; only Philippe's administrator-code test is enabled.
 - [x] Read brief and inspect the supplied postcard and references.
 - [x] Record revised hosting: build on Lovable; Hostinger deployment deferred.

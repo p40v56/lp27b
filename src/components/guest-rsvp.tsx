@@ -1,7 +1,7 @@
 import { useState,type FormEvent } from 'react';
 import { useServerFn } from '@tanstack/react-start';
 import { useQueryClient } from '@tanstack/react-query';
-import { Check,Music2,Plus,Trash2 } from 'lucide-react';
+import { Check,Music2,Plus,Search,Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
@@ -11,6 +11,8 @@ import { guestCopy } from '@/lib/guest-copy';
 import { invitationDesignCopy } from '@/lib/invitation-design-copy';
 import { guestText } from '@/lib/wedding-rules';
 import { saveGuestResponse,savePlusOne,updateGuestDetails,type InvitationData } from '@/lib/wedding.functions';
+import { spotifyTrackSearch } from '@/lib/spotify.functions';
+import type { SpotifyTrack } from '@/lib/spotify-search';
 import type { WeddingLocale } from '@/lib/wedding-copy';
 
 type Guest=InvitationData['guests'][number];
@@ -47,12 +49,34 @@ export function Reply({guest,event,data,locale}:{guest:Guest;event:Event;data:In
 }
 export function SongPicker({guestId,data,locale}:{guestId:string;data:InvitationData;locale:WeddingLocale}) {
  const copy=guestCopy[locale], update=useServerFn(updateGuestDetails),cache=useQueryClient();
+ const search=useServerFn(spotifyTrackSearch);
+ const design=invitationDesignCopy[locale];
  const [trackUrl,setTrackUrl]=useState('');
-  const design=invitationDesignCopy[locale];
-  const [title,setTitle]=useState(''),[artist,setArtist]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState('');
- async function add(){if(!title.trim())return;setBusy(true);setError('');try{await update({data:{kind:'song',groupId:data.group.id,guestId,title,artist,...(trackUrl.trim()?{trackUrl:trackUrl.trim()}:{})}});setTrackUrl('');setTitle('');setArtist('');await cache.invalidateQueries({queryKey:['guest-invitation']});}catch(e){setError(e instanceof Error?e.message:copy.error);}finally{setBusy(false);}}
+ const [title,setTitle]=useState(''),[artist,setArtist]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState('');
+ const [query,setQuery]=useState(''),[results,setResults]=useState<SpotifyTrack[]>([]),[searching,setSearching]=useState(false),[note,setNote]=useState('');
+ async function add(from?:{title:string;artist:string;url:string}){
+  const t=(from?.title??title).trim(); if(!t)return;
+  const a=from?.artist??artist, u=(from?.url??trackUrl).trim();
+  setBusy(true);setError('');
+  try{await update({data:{kind:'song',groupId:data.group.id,guestId,title:t,artist:a,...(u?{trackUrl:u}:{})}});setTrackUrl('');setTitle('');setArtist('');await cache.invalidateQueries({queryKey:['guest-invitation']});}
+  catch(e){setError(e instanceof Error?e.message:copy.error);}finally{setBusy(false);}
+ }
+ async function runSearch(){const q=query.trim();if(!q)return;setSearching(true);setError('');setNote('');
+  try{const r=await search({data:{query:q}});setResults(r.results);if(!r.available)setNote(design.unavailable);else if(!r.results.length)setNote(design.noResults);}
+  catch(e){setResults([]);setNote(design.unavailable);setError(e instanceof Error?e.message:copy.error);}finally{setSearching(false);}
+ }
  async function remove(id:string){try{await update({data:{kind:'removeSong',groupId:data.group.id,id}});await cache.invalidateQueries({queryKey:['guest-invitation']});}catch(e){setError(e instanceof Error?e.message:copy.error);}}
- return <div className="space-y-3 border-l-2 border-stationery-gold pl-5"><div className="flex flex-wrap items-center justify-between gap-3"><p className="font-display text-xl">{copy.song}</p><Button type="button" asChild variant="outline" size="sm"><a href={`https://open.spotify.com/search/${encodeURIComponent([title,artist].filter(Boolean).join(" ")||"wedding")}`} target="_blank" rel="noopener noreferrer"><Music2/>{design.spotify}</a></Button></div><div className="grid gap-3 sm:grid-cols-[1fr_1fr_auto]"><Input maxLength={200} placeholder={copy.title} aria-label={copy.title} value={title} onChange={e=>setTitle(e.target.value)}/><Input maxLength={200} placeholder={copy.artist} aria-label={copy.artist} value={artist} onChange={e=>setArtist(e.target.value)}/><Button type="button" variant="outline" disabled={!title.trim()||busy} onClick={add}><Plus/>{copy.add}</Button></div><Input type="url" maxLength={500} placeholder={design.spotifyLink} aria-label={design.spotifyLink} value={trackUrl} onChange={e=>setTrackUrl(e.target.value)}/>{data.songs.filter(s=>s.guest_id===guestId).map(s=><div key={s.id} className="flex items-center justify-between gap-3"><span className="flex items-center gap-2 text-sm"><Music2 className="size-4"/>{s.track_url?<a href={s.track_url} target="_blank" rel="noopener noreferrer" className="underline underline-offset-4">{s.title} · {s.artist}</a>:<>{s.title} · {s.artist}</>}</span><Button type="button" variant="ghost" size="icon" aria-label={`${copy.remove} ${s.title}`} title={copy.remove} onClick={()=>remove(s.id)}><Trash2/></Button></div>)}{error&&<p role="alert" className="text-sm text-destructive">{error}</p>}</div>;
+ return <div className="space-y-3 border-l-2 border-stationery-gold pl-5">
+  <div className="flex flex-wrap items-center justify-between gap-3"><p className="font-display text-xl">{copy.song}</p><Button type="button" asChild variant="outline" size="sm"><a href={`https://open.spotify.com/search/${encodeURIComponent([title,artist].filter(Boolean).join(" ")||"wedding")}`} target="_blank" rel="noopener noreferrer"><Music2/>{design.spotify}</a></Button></div>
+  <div className="flex flex-wrap gap-3"><Input className="min-w-0 flex-1" maxLength={100} placeholder={design.searchPlaceholder} aria-label={design.searchPlaceholder} value={query} onChange={e=>setQuery(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'){e.preventDefault();void runSearch();}}}/><Button type="button" variant="outline" disabled={searching||!query.trim()} onClick={()=>void runSearch()}><Search/>{design.spotify}</Button></div>
+  {searching&&<p role="status" className="text-sm text-muted-foreground">{design.searching}</p>}
+  {!searching&&note&&<p role="status" className="text-sm text-muted-foreground">{note}</p>}
+  {!!results.length&&<ul className="space-y-2">{results.map(t=><li key={t.id} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-card px-3 py-2"><span className="min-w-0 flex-1 text-sm"><span className="block truncate">{t.title}</span><span className="block truncate text-xs text-muted-foreground">{[t.artist,t.album].filter(Boolean).join(' · ')}</span></span><Button type="button" size="sm" variant="outline" disabled={busy} onClick={()=>void add({title:t.title,artist:t.artist,url:t.url})}><Plus/>{design.addTrack}</Button></li>)}</ul>}
+  <div className="grid gap-3 sm:grid-cols-[1fr_1fr_auto]"><Input maxLength={200} placeholder={copy.title} aria-label={copy.title} value={title} onChange={e=>setTitle(e.target.value)}/><Input maxLength={200} placeholder={copy.artist} aria-label={copy.artist} value={artist} onChange={e=>setArtist(e.target.value)}/><Button type="button" variant="outline" disabled={!title.trim()||busy} onClick={()=>void add()}><Plus/>{copy.add}</Button></div>
+  <Input type="url" maxLength={500} placeholder={design.spotifyLink} aria-label={design.spotifyLink} value={trackUrl} onChange={e=>setTrackUrl(e.target.value)}/>
+  {data.songs.filter(s=>s.guest_id===guestId).map(s=><div key={s.id} className="flex items-center justify-between gap-3"><span className="flex items-center gap-2 text-sm"><Music2 className="size-4"/>{s.track_url?<a href={s.track_url} target="_blank" rel="noopener noreferrer" className="underline underline-offset-4">{s.title} · {s.artist}</a>:<>{s.title} · {s.artist}</>}</span><Button type="button" variant="ghost" size="icon" aria-label={`${copy.remove} ${s.title}`} title={copy.remove} onClick={()=>remove(s.id)}><Trash2/></Button></div>)}
+  {error&&<p role="alert" className="text-sm text-destructive">{error}</p>}
+ </div>;
 }
 export function PlusOne({slot,data,locale}:{slot:InvitationData['slots'][number];data:InvitationData;locale:WeddingLocale}) {
  const copy=guestCopy[locale], save=useServerFn(savePlusOne),cache=useQueryClient();
