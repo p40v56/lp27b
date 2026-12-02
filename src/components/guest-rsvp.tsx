@@ -1,7 +1,7 @@
 import { useState,type FormEvent } from 'react';
 import { useServerFn } from '@tanstack/react-start';
 import { useQueryClient } from '@tanstack/react-query';
-import { Check,Music2,Plus,Search,Trash2 } from 'lucide-react';
+import { Check,Music2,Pause,Play,Plus,Search,Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
@@ -53,6 +53,7 @@ export function SongPicker({guestId,data,locale}:{guestId:string;data:Invitation
  const design=invitationDesignCopy[locale];
  const [trackUrl,setTrackUrl]=useState('');
  const [title,setTitle]=useState(''),[artist,setArtist]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState('');
+ const [preview,setPreview]=useState('');
  const [query,setQuery]=useState(''),[results,setResults]=useState<SpotifyTrack[]>([]),[searching,setSearching]=useState(false),[note,setNote]=useState('');
  async function add(from?:{title:string;artist:string;url:string}){
   const t=(from?.title??title).trim(); if(!t)return;
@@ -71,10 +72,10 @@ export function SongPicker({guestId,data,locale}:{guestId:string;data:Invitation
   <div className="flex flex-wrap gap-3"><Input className="min-w-0 flex-1" maxLength={100} placeholder={design.searchPlaceholder} aria-label={design.searchPlaceholder} value={query} onChange={e=>setQuery(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'){e.preventDefault();void runSearch();}}}/><Button type="button" variant="outline" disabled={searching||!query.trim()} onClick={()=>void runSearch()}><Search/>{design.spotify}</Button></div>
   {searching&&<p role="status" className="text-sm text-muted-foreground">{design.searching}</p>}
   {!searching&&note&&<p role="status" className="text-sm text-muted-foreground">{note}</p>}
-  {!!results.length&&<ul className="space-y-2">{results.map(t=><li key={t.id} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-card px-3 py-2"><span className="min-w-0 flex-1 text-sm"><span className="block truncate">{t.title}</span><span className="block truncate text-xs text-muted-foreground">{[t.artist,t.album].filter(Boolean).join(' · ')}</span></span><Button type="button" size="sm" variant="outline" disabled={busy} onClick={()=>void add({title:t.title,artist:t.artist,url:t.url})}><Plus/>{design.addTrack}</Button></li>)}</ul>}
+  {!!results.length&&<ul className="space-y-2">{results.map(t=><li key={t.id} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-card px-3 py-2"><span className="min-w-0 flex-1 text-sm"><span className="block truncate">{t.title}</span><span className="block truncate text-xs text-muted-foreground">{[t.artist,t.album].filter(Boolean).join(' · ')}</span></span><span className="flex shrink-0 gap-2"><Button type="button" size="sm" variant="ghost" aria-label={`Preview ${t.title}`} aria-pressed={preview===t.id} onClick={()=>setPreview(p=>p===t.id?'':t.id)}>{preview===t.id?<Pause/>:<Play/>}</Button><Button type="button" size="sm" variant="outline" disabled={busy} onClick={()=>void add({title:t.title,artist:t.artist,url:t.url})}><Plus/>{design.addTrack}</Button></span>{preview===t.id&&<SpotifyEmbed id={t.id}/>}</li>)}</ul>}
   <div className="grid gap-3 sm:grid-cols-[1fr_1fr_auto]"><Input maxLength={200} placeholder={copy.title} aria-label={copy.title} value={title} onChange={e=>setTitle(e.target.value)}/><Input maxLength={200} placeholder={copy.artist} aria-label={copy.artist} value={artist} onChange={e=>setArtist(e.target.value)}/><Button type="button" variant="outline" disabled={!title.trim()||busy} onClick={()=>void add()}><Plus/>{copy.add}</Button></div>
   <Input type="url" maxLength={500} placeholder={design.spotifyLink} aria-label={design.spotifyLink} value={trackUrl} onChange={e=>setTrackUrl(e.target.value)}/>
-  {data.songs.filter(s=>s.guest_id===guestId).map(s=><div key={s.id} className="flex items-center justify-between gap-3"><span className="flex items-center gap-2 text-sm"><Music2 className="size-4"/>{s.track_url?<a href={s.track_url} target="_blank" rel="noopener noreferrer" className="underline underline-offset-4">{s.title} · {s.artist}</a>:<>{s.title} · {s.artist}</>}</span><Button type="button" variant="ghost" size="icon" aria-label={`${copy.remove} ${s.title}`} title={copy.remove} onClick={()=>remove(s.id)}><Trash2/></Button></div>)}
+  {data.songs.filter(s=>s.guest_id===guestId).map(s=>{const sid=trackIdFromUrl(s.track_url);return <div key={s.id} className="flex flex-wrap items-center justify-between gap-3"><span className="flex items-center gap-2 text-sm"><Music2 className="size-4"/>{s.track_url?<a href={s.track_url} target="_blank" rel="noopener noreferrer" className="underline underline-offset-4">{s.title} · {s.artist}</a>:<>{s.title} · {s.artist}</>}</span>{sid&&<Button type="button" variant="ghost" size="icon" aria-label={`Preview ${s.title}`} aria-pressed={preview===sid} onClick={()=>setPreview(p=>p===sid?'':sid)}>{preview===sid?<Pause/>:<Play/>}</Button>}<Button type="button" variant="ghost" size="icon" aria-label={`${copy.remove} ${s.title}`} title={copy.remove} onClick={()=>remove(s.id)}><Trash2/></Button>{sid&&preview===sid&&<SpotifyEmbed id={sid}/>}</div>;})}
   {error&&<p role="alert" className="text-sm text-destructive">{error}</p>}
  </div>;
 }
@@ -84,3 +85,6 @@ export function PlusOne({slot,data,locale}:{slot:InvitationData['slots'][number]
  async function submit(e:FormEvent){e.preventDefault();setBusy(true);try{const result=await save({data:{id:slot.id,name,declined,version:slot.version}});const obj=result&&typeof result==='object'&&!Array.isArray(result)?result:{};setMessage(obj['conflict']?copy.conflict:copy.saved);await cache.invalidateQueries({queryKey:['guest-invitation']});}catch(e){setMessage(e instanceof Error?e.message:copy.error);}finally{setBusy(false);}}
  return <form onSubmit={submit} className="space-y-4 border-b py-7"><h3 className="font-display text-2xl">{copy.plusOne} · {slot.slot}</h3><Choice value={declined?'declined':'registered'} onChange={v=>setDeclined(v==='declined')} label={copy.plusOne} options={[{value:'registered',label:copy.name},{value:'declined',label:copy.unused}]}/>{!declined&&<Input aria-label={copy.name} value={name} onChange={e=>setName(e.target.value)} required/>}<Button disabled={busy}>{copy.save}</Button>{message&&<p role="status" className="text-sm">{message}</p>}</form>;
 }
+
+function trackIdFromUrl(url?:string|null){return url?.match(/open\.spotify\.com\/track\/([A-Za-z0-9]+)/)?.[1]??'';}
+function SpotifyEmbed({id}:{id:string}){return <iframe title="Spotify preview" className="w-full basis-full rounded-xl" height={80} src={`https://open.spotify.com/embed/track/${encodeURIComponent(id)}?utm_source=generator`} allow="autoplay; clipboard-write; encrypted-media; picture-in-picture" loading="lazy"/>;}
