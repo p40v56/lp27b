@@ -14,7 +14,9 @@
 - [x] Complete Step 0 choices.
 - [ ] Verify daily database/file backup and restore coverage before claiming safekeeping complete.
 - [ ] WhatsApp setup blocked by the couple's decision to keep the privacy notice private.
-- [ ] Foundations in progress: public non-identifying watercolor, private data model and access restrictions.
-- [ ] Provision the two administrator accounts with second-step sign-in — waiting for their email addresses.
-- [ ] Complete personal invitation access and emailed one-time codes — sender domain and Resend setup required.
+- [x] Public non-identifying watercolor landing verified on desktop and phone, with all four language choices.
+- [x] Cloud connected; private bucket, group/recipient/guest/event model, two protected admin slots and invitation-only configuration prepared.
+- [x] Resend connected; no live messages sent.
+- [ ] Provision the two administrator accounts with second-step sign-in — first address received (philippe.vizioz@gmail.com); waiting for second address and sender setup.
+- [ ] Complete personal invitation access and emailed one-time codes — waiting for owned sender domain and verification.
 - [ ] Validate foundations with fake guests before starting group space, admin, messaging, content, seating and photos.
