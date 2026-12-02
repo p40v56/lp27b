@@ -259,7 +259,7 @@ describe("A note for the couple", () => {
   it("saves the group's optional note with the reply button", async () => {
     calls.groupNote.mockResolvedValue({ saved: true });
     page(<GroupRsvp data={invitation()} locale="en" />);
-    fireEvent.change(screen.getByLabelText("A note for the couple (optional)"), {
+    fireEvent.change(screen.getByLabelText("A note for the couple"), {
       target: { value: "  I will only be at the church.  " },
     });
     fireEvent.click(screen.getByRole("button", { name: "Save my reply" }));
@@ -274,7 +274,9 @@ describe("A note for the couple", () => {
 
   it("shows the note already saved and does not send it again unchanged", async () => {
     page(<GroupRsvp data={invitation({ groupMessage: "See you there" })} locale="en" />);
-    expect(screen.getByLabelText("A note for the couple (optional)")).toHaveValue("See you there");
+    const note = screen.getByLabelText("A note for the couple");
+    expect(note).toHaveValue("See you there");
+    expect(note).toHaveAttribute("placeholder", "(Optional)");
     fireEvent.click(screen.getByRole("button", { name: "Save my reply" }));
     await screen.findByRole("status");
     expect(calls.groupNote).not.toHaveBeenCalled();
@@ -304,8 +306,154 @@ describe("A note for the couple", () => {
         locale="en"
       />,
     );
-    expect(screen.getByLabelText(/— Dinner — Camille Exemple/)).toBeInTheDocument();
+    // One dish to choose, for the dinner: the field needs no moment in its name.
+    expect(screen.getAllByLabelText("Meal choice — Camille Exemple")).toHaveLength(1);
     expect(screen.queryByLabelText(/— Church — Camille Exemple/)).toBeNull();
+  });
+});
+
+describe("Coming or not, then the whole programme or a part", () => {
+  const church = "30000000-0000-4000-8000-000000000002";
+  const party = "30000000-0000-4000-8000-000000000003";
+  const event = (id: string, name: string) => ({
+    id,
+    name: { en: name },
+    venue: {},
+    starts_at: null,
+    time_zone: null,
+    published: true,
+  });
+  const three = {
+    events: [event(church, "Church"), event(wedding, "Dinner"), event(party, "Party")],
+    eligibility: [church, wedding, party].map((id) => ({ guest_id: camille, event_id: id })),
+    guests: [
+      {
+        id: camille,
+        group_id: group,
+        name: "Camille Exemple",
+        is_plus_one: false,
+        first_name: "Camille",
+        last_name: "Exemple",
+        email: "camille@example.com",
+        whatsapp: "",
+      },
+    ],
+  };
+  const sent = () =>
+    calls.response.mock.calls.map(
+      ([input]) => [input.data.eventId, input.data.attending] as [string, boolean],
+    );
+
+  it("asks one question per person instead of one per moment", () => {
+    page(<GroupRsvp data={invitation(three)} locale="en" />);
+    expect(screen.getAllByRole("button", { name: /I will attend — / })).toHaveLength(1);
+    expect(screen.getAllByRole("button", { name: /I won't attend — / })).toHaveLength(1);
+    expect(screen.queryByRole("button", { name: /The whole programme/ })).toBeNull();
+  });
+
+  it("saves no for every moment when the person is not coming", async () => {
+    calls.contact.mockResolvedValue({});
+    calls.response.mockResolvedValue({ version: 1 });
+    page(<GroupRsvp data={invitation(three)} locale="en" />);
+    fireEvent.click(screen.getByRole("button", { name: "I won't attend — Camille Exemple" }));
+    expect(screen.queryByRole("button", { name: /The whole programme/ })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Save my reply" }));
+    await waitFor(() => expect(calls.response).toHaveBeenCalledTimes(3));
+    expect(sent()).toEqual([
+      [church, false],
+      [wedding, false],
+      [party, false],
+    ]);
+  });
+
+  it("saves yes for the whole programme by default", async () => {
+    calls.contact.mockResolvedValue({});
+    calls.response.mockResolvedValue({ version: 1 });
+    page(<GroupRsvp data={invitation(three)} locale="en" />);
+    fireEvent.click(screen.getByRole("button", { name: "I will attend — Camille Exemple" }));
+    expect(
+      screen.getByRole("button", { name: "The whole programme — Camille Exemple" }),
+    ).toHaveAttribute("aria-pressed", "true");
+    expect(screen.queryByRole("checkbox", { name: /Church/ })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Save my reply" }));
+    await waitFor(() => expect(calls.response).toHaveBeenCalledTimes(3));
+    expect(sent().every(([, attending]) => attending)).toBe(true);
+  });
+
+  it("saves only the moments ticked when the person comes for a part", async () => {
+    calls.contact.mockResolvedValue({});
+    calls.response.mockResolvedValue({ version: 1 });
+    page(<GroupRsvp data={invitation(three)} locale="en" />);
+    fireEvent.click(screen.getByRole("button", { name: "I will attend — Camille Exemple" }));
+    fireEvent.click(screen.getByRole("button", { name: "Only a part — Camille Exemple" }));
+    // Nothing ticked yet: the reply is not sent.
+    fireEvent.click(screen.getByRole("button", { name: "Save my reply" }));
+    expect(
+      await screen.findByText("Tick at least one moment of the programme."),
+    ).toBeInTheDocument();
+    expect(calls.response).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("checkbox", { name: "Church — Camille Exemple" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save my reply" }));
+    await waitFor(() => expect(calls.response).toHaveBeenCalledTimes(3));
+    expect(sent()).toEqual([
+      [church, true],
+      [wedding, false],
+      [party, false],
+    ]);
+  });
+
+  it("shows a saved reply as a summary, with a button to change it", async () => {
+    const reply = (eventId: string, attending: boolean) => ({
+      id: `r-${eventId}`,
+      guest_id: camille,
+      event_id: eventId,
+      group_id: group,
+      attending,
+      meal: "",
+      dietary: "",
+      version: 1,
+    });
+    page(
+      <GroupRsvp
+        data={invitation({
+          ...three,
+          responses: [reply(church, true), reply(wedding, false), reply(party, true)],
+          groupMessage: "Only at the church",
+        })}
+        locale="en"
+      />,
+    );
+    expect(screen.queryByRole("button", { name: "Save my reply" })).toBeNull();
+    expect(screen.getByText(/Attending · Church, Party/)).toBeInTheDocument();
+    expect(screen.getByText("Only at the church")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Change my reply" }));
+    // The form opens on what was saved: coming, for a part, with the two moments ticked.
+    expect(screen.getByRole("button", { name: "Only a part — Camille Exemple" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    expect(screen.getByRole("checkbox", { name: "Church — Camille Exemple" })).toBeChecked();
+    expect(screen.getByRole("checkbox", { name: "Dinner — Camille Exemple" })).not.toBeChecked();
+    expect(screen.getByRole("button", { name: "Save my reply" })).toBeInTheDocument();
+  });
+
+  it("does not offer to change a reply once replies are closed", () => {
+    page(
+      <GroupRsvp
+        data={invitation(
+          {
+            responses: [
+              { id: "r1", guest_id: camille, event_id: wedding, attending: true, meal: "" },
+              { id: "r2", guest_id: alex, event_id: wedding, attending: false, meal: "" },
+            ],
+          },
+          { rsvpOpen: false },
+        )}
+        locale="en"
+      />,
+    );
+    expect(screen.getByText("Not attending")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Change my reply" })).toBeNull();
   });
 });
 

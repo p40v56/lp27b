@@ -1,13 +1,13 @@
-import { Fragment, useState, useEffect, useRef, type FormEvent, type ReactNode } from "react";
+import { useState, useEffect, useRef, type FormEvent, type ReactNode } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { ArrowLeft, CalendarPlus, LogOut, Navigation } from "lucide-react";
+import { ArrowLeft, LogOut } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { guestInvitation, updateGuestDetails, type InvitationData } from "@/lib/wedding.functions";
 import { guestCopy } from "@/lib/guest-copy";
-import { guestText, calendarFile, downloadText, mapsUrl } from "@/lib/wedding-rules";
+import { guestText } from "@/lib/wedding-rules";
 import { localeDirection, type WeddingLocale } from "@/lib/wedding-copy";
 import { supabase } from "@/integrations/supabase/client";
 import { PublicPostcard } from "./public-postcard";
@@ -186,16 +186,16 @@ export function PrivateInvitation({
     (s) => !["welcome", "travel", "privacy"].includes(s.slug),
   );
   const menu: [string, string][] = [
-    ["replies", copy.replies],
     ["itinerary", copy.itinerary],
+    ["replies", copy.replies],
     ["playlist", copy.playlist],
     ...extraSections.map((s): [string, string] => [`section-${s.slug}`, text(s.title)]),
     ["seating", copy.table],
     ["photos", copy.photos],
   ];
   const pageIds = menu.map(([id]) => id).join("|");
-  // On the wedding day the guest space opens on the table plan.
-  const home = weddingDay ? "seating" : "replies";
+  // The guest space opens on the programme; on the wedding day, on the table plan.
+  const home = weddingDay ? "seating" : "itinerary";
   const [page, setPage] = useState(home);
   const top = useRef<HTMLDivElement>(null);
 
@@ -295,7 +295,7 @@ export function PrivateInvitation({
         <PrivatePostcard
           data={data}
           locale={locale}
-          onReply={() => openSpace()}
+          onReply={() => openSpace("replies")}
           onFindTable={() => openSpace("seating")}
         />
       </InvitationShell>
@@ -331,19 +331,8 @@ export function PrivateInvitation({
         {/* The reply stays in place while other pages are read, so nothing typed is lost. */}
         <div hidden={page !== "replies"}>
           <GroupRsvp data={data} locale={locale} />
-          {savedReplies.length > 0 && (
+          {savedReplies.length > 0 && (promised.length > 0 || !preview) && (
             <section className="wedding-section">
-              <h2 className="font-display text-3xl">{copy.confirmation}</h2>
-              <div className="my-6 divide-y">
-                {savedReplies.map((r) => (
-                  <p key={r.id} className="py-3 text-sm">
-                    {data.guests.find((g) => g.id === r.guest_id)?.name} ·{" "}
-                    {text(data.events.find((e) => e.id === r.event_id)?.name)} ·{" "}
-                    {r.attending ? copy.yes : copy.no}
-                    {r.attending && r.meal ? ` · ${r.meal}` : ""}
-                  </p>
-                ))}
-              </div>
               {promised.length > 0 && (
                 <>
                   <h3 className="font-display text-xl">{copy.songsPromised}</h3>
@@ -357,12 +346,8 @@ export function PrivateInvitation({
                   </ul>
                 </>
               )}
-              <p className="text-sm text-muted-foreground">{copy.notice}</p>
-              <p className="mt-3 break-all text-sm" dir="ltr">
-                {data.contacts.map((c) => c.destination).join(" · ")}
-              </p>
               {!preview && (
-                <form onSubmit={createPassword} className="mt-8 flex max-w-xl flex-wrap gap-3">
+                <form onSubmit={createPassword} className="flex max-w-xl flex-wrap gap-3">
                   <Input
                     aria-label={copy.password}
                     placeholder={copy.password}
@@ -394,52 +379,13 @@ export function PrivateInvitation({
                 fallback={data.settings.defaultLanguage}
                 heading={copy.itinerary}
                 directions={copy.directions}
+                calendar={copy.calendar}
               />
             ) : (
               <>
                 <h2 className="font-display text-4xl sm:text-5xl">{copy.itinerary}</h2>
                 <p className="mt-6 text-muted-foreground">{copy.empty}</p>
               </>
-            )}
-            {data.events.some((e) => e.starts_at || text(e.venue)) && (
-              <div className="programme-links">
-                {data.events.map((e) => {
-                  const directions = mapsUrl(text(e.venue));
-                  if (!directions && !e.starts_at) return null;
-                  return (
-                    <Fragment key={e.id}>
-                      {data.events.length > 1 && (
-                        <span className="programme-links-name">{text(e.name)}</span>
-                      )}
-                      {directions && (
-                        <Button variant="link" asChild>
-                          <a
-                            href={directions}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            aria-label={`${copy.directions} — ${text(e.name)}`}
-                          >
-                            <Navigation />
-                            {copy.directions}
-                          </a>
-                        </Button>
-                      )}
-                      {e.starts_at && (
-                        <Button
-                          variant="link"
-                          aria-label={`${copy.calendar} — ${text(e.name)}`}
-                          onClick={() =>
-                            downloadText("invitation.ics", calendarFile(e, locale), "text/calendar")
-                          }
-                        >
-                          <CalendarPlus />
-                          {copy.calendar}
-                        </Button>
-                      )}
-                    </Fragment>
-                  );
-                })}
-              </div>
             )}
           </section>
         )}

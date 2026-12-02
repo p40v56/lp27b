@@ -95,7 +95,8 @@ export const guestInvitation = createServerFn({method:'POST'}).middleware([requi
     // The programme is private too. Hidden moments stay with the administrators.
     const moments=sortProgramme(readProgramme(settings.values).filter(m=>m.published),config.weddingDate);
     const momentImages=await programmeImageUrls(moments.map(m=>m.image));
-    const programme=moments.map(m=>({id:m.id,date:m.date||config.weddingDate,time:m.time,title:m.title,body:m.body,image:m.image,imageUrl:momentImages[m.image]??'',address:m.address}));
+    // calendarStart: the exact instant of a moment guests may add to their calendar, read on the venue's clock.
+    const programme=moments.map(m=>{const day=m.date||config.weddingDate;return {id:m.id,date:day,time:m.time,title:m.title,body:m.body,image:m.image,imageUrl:momentImages[m.image]??'',address:m.address,calendarStart:m.calendar&&day&&m.time?zonedTimeToInstant(`${day}T${m.time}`,config.weddingTimeZone)??'':''};});
     // A group's note to the couple is kept beside its memories, under its own path.
     const ownRows=checked(photos) ?? [];
     // Read past the per-person rule on memories: either recipient of the group sees and edits the same note.
@@ -185,7 +186,7 @@ const manageSchema = z.discriminatedUnion('kind',[
     z.object({kind:z.literal('event'),id:uuid.optional(),name:textMap,venue:textMap,startsLocal:z.string().max(16),timeZone:z.string().min(1).max(80),published:z.boolean()}),
     z.object({kind:z.literal('deleteGuest'),id:uuid}),
     // The whole programme is saved at once, in the order the administrators see it.
-    z.object({kind:z.literal('programme'),moments:z.array(z.object({id:z.string().refine(validMomentId,'Identifiant invalide.'),date:dateOrEmpty,time:z.string().refine(validMomentTime,'Heure invalide.'),title:z.partialRecord(locales,z.string().max(momentTitleLimit)),body:z.partialRecord(locales,z.string().max(momentBodyLimit)),image:z.string().max(60).refine(validMomentImage,'Image invalide.'),address:z.string().trim().max(momentAddressLimit),published:z.boolean(),rsvp:z.boolean(),meal:z.boolean(),eventId:z.string().refine(validEventId,'Événement invalide.')})).max(programmeLimit)}),
+    z.object({kind:z.literal('programme'),moments:z.array(z.object({id:z.string().refine(validMomentId,'Identifiant invalide.'),date:dateOrEmpty,time:z.string().refine(validMomentTime,'Heure invalide.'),title:z.partialRecord(locales,z.string().max(momentTitleLimit)),body:z.partialRecord(locales,z.string().max(momentBodyLimit)),image:z.string().max(60).refine(validMomentImage,'Image invalide.'),address:z.string().trim().max(momentAddressLimit),published:z.boolean(),rsvp:z.boolean(),meal:z.boolean(),calendar:z.boolean(),eventId:z.string().refine(validEventId,'Événement invalide.')})).max(programmeLimit)}),
   ]);
 export type ManageInput = z.infer<typeof manageSchema>;
 export const manageWedding = createServerFn({method:'POST'}).middleware([requireSupabaseAuth])

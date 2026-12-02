@@ -80,6 +80,7 @@ describe("Programme settings", () => {
       published: true,
       rsvp: false,
       meal: true,
+      calendar: false,
       eventId: "",
     });
   });
@@ -172,7 +173,12 @@ describe("Formatted text", () => {
 });
 
 describe("Programme timeline", () => {
-  const moments = defaultProgramme.map((m) => ({ ...m, date: "2027-06-24", imageUrl: "" }));
+  const moments = defaultProgramme.map((m) => ({
+    ...m,
+    date: "2027-06-24",
+    imageUrl: "",
+    calendarStart: "",
+  }));
 
   it("shows the title, the date and each moment with its time and drawing", () => {
     const { container } = render(
@@ -182,6 +188,7 @@ describe("Programme timeline", () => {
         fallback="fr"
         heading="Le programme"
         directions="Itinéraire"
+        calendar="Ajouter à mon calendrier"
       />,
     );
     expect(screen.getByRole("heading", { level: 2, name: "Le programme" })).toBeInTheDocument();
@@ -220,6 +227,7 @@ describe("Programme timeline", () => {
         fallback="fr"
         heading="The programme"
         directions="Directions"
+        calendar="Add to my calendar"
       />,
     );
     expect(screen.getByText("4:30 pm")).toBeInTheDocument();
@@ -227,6 +235,55 @@ describe("Programme timeline", () => {
     expect(screen.getByRole("link", { name: "Directions — A big YES" })).toHaveAttribute(
       "href",
       expect.stringContaining("google.com/maps"),
+    );
+  });
+
+  it("offers the calendar only on the moments where it was switched on", () => {
+    const [first, second] = moments;
+    if (!first || !second) throw new Error("missing moment");
+    const saved: { text: string; type: string }[] = [];
+    class TestBlob {
+      constructor(parts: string[], options: { type: string }) {
+        saved.push({ text: parts.join(""), type: options.type });
+      }
+    }
+    vi.stubGlobal("Blob", TestBlob);
+    URL.createObjectURL = vi.fn(() => "blob:test");
+    URL.revokeObjectURL = vi.fn();
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+    render(
+      <ProgrammeTimeline
+        moments={[
+          {
+            ...first,
+            address: "Église Saint-Exemple, 91750 Nainville",
+            calendarStart: "2027-06-24T14:30:00.000Z",
+          },
+          second,
+        ]}
+        locale="fr"
+        fallback="fr"
+        heading="Le programme"
+        directions="Itinéraire"
+        calendar="Ajouter à mon calendrier"
+      />,
+    );
+    expect(screen.getAllByRole("button", { name: /Ajouter à mon calendrier/ })).toHaveLength(1);
+    fireEvent.click(
+      screen.getByRole("button", { name: "Ajouter à mon calendrier — Un grand OUI" }),
+    );
+    expect(saved[0]?.type).toBe("text/calendar");
+    expect(saved[0]?.text).toContain("SUMMARY:Un grand OUI");
+    expect(saved[0]?.text).toContain("DTSTART:20270624T143000Z");
+    expect(saved[0]?.text).toContain("LOCATION:Église Saint-Exemple\\, 91750 Nainville");
+    vi.unstubAllGlobals();
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      },
     );
   });
 
@@ -240,6 +297,7 @@ describe("Programme timeline", () => {
         fallback="fr"
         heading="Le programme"
         directions="Itinéraire"
+        calendar="Ajouter à mon calendrier"
       />,
     );
     expect(screen.getByText("24 juin 2027")).toBeInTheDocument();
@@ -292,6 +350,7 @@ describe("Programme editor for the administrators", () => {
       published: true,
       rsvp: false,
       meal: true,
+      calendar: false,
       eventId: "",
     });
   });
@@ -305,6 +364,17 @@ describe("Programme editor for the administrators", () => {
     fireEvent.click(screen.getByRole("button", { name: "Enregistrer le programme" }));
     const sent = act.mock.calls[0]?.[0] as { moments: { id: string }[] };
     expect(sent.moments.map((m) => m.id)).toEqual(["ceremonie", "diner", "tiramisu", "soiree"]);
+  });
+
+  it("lets the administrators offer the calendar on a moment", () => {
+    const act = vi.fn().mockResolvedValue(true);
+    render(<ProgrammeManager data={management} act={act} busy={false} />);
+    fireEvent.click(screen.getByRole("checkbox", { name: /Ajouter à mon calendrier/ }));
+    // The preview shows the link straight away, on that moment only.
+    expect(screen.getAllByRole("button", { name: /Ajouter à mon calendrier — / })).toHaveLength(1);
+    fireEvent.click(screen.getByRole("button", { name: "Enregistrer le programme" }));
+    const sent = act.mock.calls[0]?.[0] as { moments: { id: string; calendar: boolean }[] };
+    expect(sent.moments.filter((m) => m.calendar).map((m) => m.id)).toEqual(["ceremonie"]);
   });
 
   it("asks guests for a reply on a moment, with or without a dish", () => {

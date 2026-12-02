@@ -9,7 +9,12 @@ import { RichTextEditor } from "./rich-text";
 import { ProgrammeTimeline } from "./programme-timeline";
 import { guestText } from "@/lib/wedding-rules";
 import { guestCopy } from "@/lib/guest-copy";
-import { dateInZone, instantToZonedTime, readSettings } from "@/lib/wedding-settings";
+import {
+  dateInZone,
+  instantToZonedTime,
+  readSettings,
+  zonedTimeToInstant,
+} from "@/lib/wedding-settings";
 import {
   defaultProgramme,
   emptyMoment,
@@ -391,7 +396,20 @@ export function ProgrammeManager({
                   Avec le choix du plat et les besoins alimentaires
                 </label>
               )}
+              <label className="flex items-center gap-3 text-sm">
+                <Checkbox
+                  checked={moment.calendar}
+                  onCheckedChange={(v) => change({ calendar: v === true })}
+                />
+                Proposer « Ajouter à mon calendrier » sous ce moment
+              </label>
+              {moment.calendar && !moment.time && (
+                <p className="ms-7 text-xs text-destructive">
+                  Indiquez une heure : sans elle, le lien calendrier ne s’affiche pas.
+                </p>
+              )}
               <p className="text-xs text-muted-foreground">
+                Le calendrier de l’invité reçoit le titre, l’heure et l’adresse de ce moment.{" "}
                 {moment.rsvp
                   ? "À l’enregistrement, la réponse est demandée à tous les invités. Pour en dispenser quelqu’un, décochez ce moment dans sa fiche (onglet Invités). Décocher la case plus tard masque la question sans effacer les réponses reçues."
                   : "Pour une seule réponse globale au mariage, cochez cette case sur un seul moment."}
@@ -442,15 +460,23 @@ export function ProgrammeManager({
           <ProgrammeTimeline
             moments={ordered
               .filter((m) => m.published)
-              .map((m) => ({
-                ...m,
-                date: m.date || settings.weddingDate,
-                imageUrl: pictures[m.image] ?? "",
-              }))}
+              .map((m) => {
+                const day = m.date || settings.weddingDate;
+                return {
+                  ...m,
+                  date: day,
+                  imageUrl: pictures[m.image] ?? "",
+                  calendarStart:
+                    m.calendar && day && m.time
+                      ? (zonedTimeToInstant(`${day}T${m.time}`, settings.weddingTimeZone) ?? "")
+                      : "",
+                };
+              })}
             locale={locale}
             fallback={settings.defaultLanguage}
             heading={guestCopy[locale].itinerary}
             directions={guestCopy[locale].directions}
+            calendar={guestCopy[locale].calendar}
             headingLevel="h3"
           />
         ) : (

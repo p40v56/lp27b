@@ -1,10 +1,11 @@
 import { useEffect, useRef, type CSSProperties } from "react";
-import { Navigation } from "lucide-react";
+import { CalendarPlus, Navigation } from "lucide-react";
 import { RichText } from "./rich-text";
 import { artUrl } from "@/lib/programme-art";
 import { formatMomentTime, type LocalText } from "@/lib/programme";
 import { formatWeddingDate } from "@/lib/wedding-settings";
-import { guestText, mapsUrl } from "@/lib/wedding-rules";
+import { plainText } from "@/lib/rich-text";
+import { calendarFile, downloadText, guestText, mapsUrl } from "@/lib/wedding-rules";
 import type { WeddingLocale } from "@/lib/wedding-copy";
 
 export type TimelineMoment = {
@@ -16,6 +17,8 @@ export type TimelineMoment = {
   image: string;
   imageUrl: string;
   address: string;
+  /** The exact start, when guests may add the moment to their calendar; empty otherwise. */
+  calendarStart: string;
 };
 
 /**
@@ -31,6 +34,7 @@ export function ProgrammeTimeline({
   fallback,
   heading,
   directions,
+  calendar,
   headingLevel = "h2",
 }: {
   moments: TimelineMoment[];
@@ -38,6 +42,7 @@ export function ProgrammeTimeline({
   fallback: WeddingLocale;
   heading: string;
   directions: string;
+  calendar: string;
   headingLevel?: "h2" | "h3";
 }) {
   const root = useRef<HTMLDivElement>(null);
@@ -161,17 +166,46 @@ export function ProgrammeTimeline({
                       <RichText value={text(moment.body)} />
                     </p>
                   )}
-                  {route && (
-                    <a
-                      className="programme-route"
-                      href={route}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      aria-label={`${directions} — ${text(moment.title)}`}
-                    >
-                      <Navigation className="size-3.5" />
-                      {directions}
-                    </a>
+                  {(route || moment.calendarStart) && (
+                    <div className="programme-actions">
+                      {route && (
+                        <a
+                          className="programme-route"
+                          href={route}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          aria-label={`${directions} — ${text(moment.title)}`}
+                        >
+                          <Navigation className="size-3.5" />
+                          {directions}
+                        </a>
+                      )}
+                      {moment.calendarStart && (
+                        <button
+                          type="button"
+                          className="programme-route"
+                          aria-label={`${calendar} — ${text(moment.title)}`}
+                          onClick={() =>
+                            downloadText(
+                              "invitation.ics",
+                              calendarFile(
+                                {
+                                  id: moment.id,
+                                  starts_at: moment.calendarStart,
+                                  name: { [locale]: plainText(text(moment.title)) },
+                                  venue: { [locale]: moment.address },
+                                },
+                                locale,
+                              ),
+                              "text/calendar",
+                            )
+                          }
+                        >
+                          <CalendarPlus className="size-3.5" />
+                          {calendar}
+                        </button>
+                      )}
+                    </div>
                   )}
                 </div>
               </li>

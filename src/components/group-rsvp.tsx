@@ -1,7 +1,7 @@
 import { useImperativeHandle, useRef, useState, type FormEvent, type Ref } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { useQueryClient } from "@tanstack/react-query";
-import { Plus, Check, UserRound, X } from "lucide-react";
+import { Plus, Check, Pencil, UserRound, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -69,6 +69,8 @@ export function GroupRsvp({ data, locale }: { data: InvitationData; locale: Wedd
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
+  // Once everyone asked has answered, the reply is shown as a summary with a button to change it.
+  const [editing, setEditing] = useState(false);
   const open = data.settings.rsvpOpen;
   const slots = availableCompanionSlots(data.slots, data.group.plus_one_slots);
   const active = data.guests
@@ -82,6 +84,18 @@ export function GroupRsvp({ data, locale }: { data: InvitationData; locale: Wedd
         Number(a.is_plus_one) - Number(b.is_plus_one) ||
         a.name.localeCompare(b.name),
     );
+
+  const eventsOf = (guest: Guest) =>
+    data.events.filter((e) =>
+      data.eligibility.some((x) => x.event_id === e.id && x.guest_id === guest.id),
+    );
+  const replyOf = (guest: Guest, eventId: string) =>
+    data.responses.find((r) => r.guest_id === guest.id && r.event_id === eventId);
+  const asked = active.filter((g) => eventsOf(g).length > 0);
+  const answered =
+    asked.length > 0 &&
+    asked.every((g) => eventsOf(g).every((e) => typeof replyOf(g, e.id)?.attending === "boolean"));
+  const showForm = editing || !answered;
 
   async function saveAll(e: FormEvent) {
     e.preventDefault();
@@ -109,9 +123,10 @@ export function GroupRsvp({ data, locale }: { data: InvitationData; locale: Wedd
       setBusy(false);
     }
     if (outcomes.every((outcome) => outcome === "skipped")) setMessage(c.choose);
-    else if (outcomes.every((outcome) => outcome === "saved" || outcome === "skipped"))
+    else if (outcomes.every((outcome) => outcome === "saved" || outcome === "skipped")) {
       setMessage(copy.saved);
-    else if (!outcomes.includes("conflict")) setMessage(copy.checkRows);
+      setEditing(false);
+    } else if (!outcomes.includes("conflict")) setMessage(copy.checkRows);
   }
 
   async function add(e: FormEvent) {
@@ -164,51 +179,122 @@ export function GroupRsvp({ data, locale }: { data: InvitationData; locale: Wedd
           {copy.closed}
         </p>
       )}
-      <form onSubmit={saveAll} noValidate>
-        <div className="guest-roster-heading" aria-hidden="true">
-          <span>
-            {c.firstName} / {c.lastName}
-          </span>
-          <span>{copy.email}</span>
-          <span>{copy.whatsapp}</span>
-          <span>{copy.meal}</span>
-        </div>
-        <div className="guest-roster">
-          {active.map((g) => (
-            <PersonReply
-              key={g.id}
-              guest={g}
-              data={data}
-              locale={locale}
-              ref={(handle) => {
-                if (handle) people.current.set(g.id, handle);
-                else people.current.delete(g.id);
-              }}
+      {showForm ? (
+        <form onSubmit={saveAll} noValidate>
+          <div className="guest-roster-heading" aria-hidden="true">
+            <span>
+              {c.firstName} / {c.lastName}
+            </span>
+            <span>{copy.email}</span>
+            <span>{copy.whatsapp}</span>
+            <span>{copy.meal}</span>
+          </div>
+          <div className="guest-roster">
+            {active.map((g) => (
+              <PersonReply
+                key={g.id}
+                guest={g}
+                data={data}
+                locale={locale}
+                ref={(handle) => {
+                  if (handle) people.current.set(g.id, handle);
+                  else people.current.delete(g.id);
+                }}
+              />
+            ))}
+          </div>
+          <label className="guest-note">
+            <span className="font-display text-xl">{copy.groupMessage}</span>
+            <Textarea
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
+              placeholder={copy.groupMessageHint}
+              maxLength={1000}
+              rows={3}
+              disabled={!open}
             />
-          ))}
-        </div>
-        <label className="guest-note">
-          <span className="font-display text-xl">{copy.groupMessage}</span>
-          <Textarea
-            value={note}
-            onChange={(e) => setNote(e.target.value)}
-            placeholder={copy.groupMessageHint}
-            maxLength={1000}
-            rows={3}
-            disabled={!open}
-          />
-        </label>
-        <div className="guest-save">
-          <Button disabled={busy || !open} className="h-12 px-8">
-            {busy ? copy.pending : copy.save}
-          </Button>
-          {message && (
-            <p role="status" className="text-sm">
-              {message}
-            </p>
+          </label>
+          <div className="guest-save">
+            <Button disabled={busy || !open} className="h-12 px-8">
+              {busy ? copy.pending : copy.save}
+            </Button>
+            {message && (
+              <p role="status" className="text-sm">
+                {message}
+              </p>
+            )}
+          </div>
+        </form>
+      ) : (
+        <div className="guest-summary">
+          <h3 className="font-display text-2xl">{copy.confirmation}</h3>
+          <ul className="guest-summary-list">
+            {active.map((g) => {
+              const events = eventsOf(g);
+              const coming = events.filter((e) => replyOf(g, e.id)?.attending === true);
+              const meals = [
+                ...new Set(coming.map((e) => replyOf(g, e.id)?.meal ?? "").filter(Boolean)),
+              ];
+              return (
+                <li key={g.id} data-coming={coming.length > 0}>
+                  <span className="font-display text-xl">{g.name}</span>
+                  <span className="guest-summary-answer">
+                    {!events.length ? (
+                      copy.soon
+                    ) : !coming.length ? (
+                      <>
+                        <X className="size-4" />
+                        {copy.no}
+                      </>
+                    ) : (
+                      <>
+                        <Check className="size-4" />
+                        {copy.yes}
+                        {events.length > 1 &&
+                          ` · ${
+                            coming.length === events.length
+                              ? copy.allProgramme
+                              : coming.map((e) => guestText(e.name, locale)).join(", ")
+                          }`}
+                      </>
+                    )}
+                  </span>
+                  {meals.length > 0 && (
+                    <span className="text-sm text-muted-foreground">{meals.join(" · ")}</span>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+          {savedNote && (
+            <blockquote className="guest-summary-note">
+              <span className="text-muted-foreground">{copy.groupMessage} : </span>
+              {savedNote}
+            </blockquote>
           )}
+          <div className="guest-save">
+            {open && (
+              <Button
+                type="button"
+                variant="outline"
+                className="h-12 px-8"
+                onClick={() => {
+                  setEditing(true);
+                  setMessage("");
+                }}
+              >
+                <Pencil />
+                {copy.edit}
+              </Button>
+            )}
+            {message && (
+              <p role="status" className="text-sm">
+                {message}
+              </p>
+            )}
+          </div>
         </div>
-      </form>
+      )}
       {slots.length > 0 && open && (
         <div className="companion-band">
           <div>
@@ -300,9 +386,32 @@ function PersonReply({
   );
   const reply = (eventId: string) =>
     data.responses.find((r) => r.guest_id === guest.id && r.event_id === eventId);
-  const [answers, setAnswers] = useState<Record<string, boolean | null>>(() =>
-    Object.fromEntries(events.map((e) => [e.id, reply(e.id)?.attending ?? null])),
+  // One decision per person: coming or not. Someone coming says whether it is for the
+  // whole programme or for a part of it, and then ticks the moments.
+  const saved = events.map((e) => reply(e.id)?.attending ?? null);
+  const [coming, setComing] = useState<boolean | null>(() =>
+    saved.every((v) => v === null) ? null : saved.some((v) => v === true),
   );
+  const [partial, setPartial] = useState(
+    () => saved.some((v) => v === true) && !saved.every((v) => v === true),
+  );
+  const [chosen, setChosen] = useState<Record<string, boolean>>(() =>
+    Object.fromEntries(events.map((e) => [e.id, reply(e.id)?.attending === true])),
+  );
+  // What is saved for each moment follows from those three choices.
+  const answers: Record<string, boolean | null> = Object.fromEntries(
+    events.map((e) => [
+      e.id,
+      coming === null ? null : !coming ? false : partial ? chosen[e.id] === true : true,
+    ]),
+  );
+  function setAnswer(eventId: string, value: boolean) {
+    const next = { ...answers, [eventId]: value };
+    const values = events.map((e) => next[e.id] === true);
+    setComing(values.some(Boolean));
+    setPartial(values.some(Boolean) && !values.every(Boolean));
+    setChosen(Object.fromEntries(events.map((e) => [e.id, next[e.id] === true])));
+  }
   const [meals, setMeals] = useState<Record<string, string>>(() =>
     Object.fromEntries(events.map((e) => [e.id, reply(e.id)?.meal ?? ""])),
   );
@@ -325,10 +434,9 @@ function PersonReply({
 
   async function submit(): Promise<Outcome> {
     setMessage("");
-    const chosen = events.filter((e) => answers[e.id] === true || answers[e.id] === false);
-    if (!chosen.length) return "skipped";
-    if (chosen.length < events.length) {
-      setMessage(c.choose);
+    if (coming === null || !events.length) return "skipped";
+    if (coming && !attending.length) {
+      setMessage(copy.choosePart);
       return "invalid";
     }
     if (
@@ -391,7 +499,7 @@ function PersonReply({
   function keepSaved() {
     if (!conflict) return;
     const { eventId, saved } = conflict;
-    setAnswers((a) => ({ ...a, [eventId]: saved.attending }));
+    setAnswer(eventId, saved.attending);
     setMeals((a) => ({ ...a, [eventId]: saved.meal }));
     setDietary((a) => ({ ...a, [eventId]: saved.dietary }));
     setConflict(null);
@@ -404,37 +512,71 @@ function PersonReply({
           <UserRound className="size-5 text-stationery-gold" />
           {guest.name}
         </h3>
-        <div className="flex flex-wrap gap-4">
-          {events.map((e) => (
-            <div key={e.id} className="flex flex-wrap items-center gap-2">
-              {events.length > 1 && <span className="text-sm">{guestText(e.name, locale)}</span>}
-              <Button
-                type="button"
-                disabled={!open}
-                variant={answers[e.id] === true ? "default" : "outline"}
-                aria-label={`${copy.attending} — ${guest.name}`}
-                aria-pressed={answers[e.id] === true}
-                onClick={() => setAnswers((a) => ({ ...a, [e.id]: true }))}
-              >
-                <Check />
-                {copy.attending}
-              </Button>
-              <Button
-                type="button"
-                disabled={!open}
-                variant={answers[e.id] === false ? "default" : "outline"}
-                aria-label={`${copy.absent} — ${guest.name}`}
-                aria-pressed={answers[e.id] === false}
-                onClick={() => setAnswers((a) => ({ ...a, [e.id]: false }))}
-              >
-                <X />
-                {copy.absent}
-              </Button>
-            </div>
-          ))}
-          {!events.length && <p className="text-sm text-muted-foreground">{copy.soon}</p>}
-        </div>
+        {events.length ? (
+          <div className="flex flex-wrap gap-2">
+            <Button
+              type="button"
+              disabled={!open}
+              variant={coming === true ? "default" : "outline"}
+              aria-label={`${copy.attending} — ${guest.name}`}
+              aria-pressed={coming === true}
+              onClick={() => setComing(true)}
+            >
+              <Check />
+              {copy.attending}
+            </Button>
+            <Button
+              type="button"
+              disabled={!open}
+              variant={coming === false ? "default" : "outline"}
+              aria-label={`${copy.absent} — ${guest.name}`}
+              aria-pressed={coming === false}
+              onClick={() => setComing(false)}
+            >
+              <X />
+              {copy.absent}
+            </Button>
+          </div>
+        ) : (
+          <p className="text-sm text-muted-foreground">{copy.soon}</p>
+        )}
       </div>
+      {coming && events.length > 1 && (
+        <div className="guest-scope" role="group" aria-label={`${copy.itinerary} — ${guest.name}`}>
+          <div className="guest-scope-choice">
+            <button
+              type="button"
+              disabled={!open}
+              aria-pressed={!partial}
+              aria-label={`${copy.allProgramme} — ${guest.name}`}
+              onClick={() => setPartial(false)}
+            >
+              {copy.allProgramme}
+            </button>
+            <button
+              type="button"
+              disabled={!open}
+              aria-pressed={partial}
+              aria-label={`${copy.partProgramme} — ${guest.name}`}
+              onClick={() => setPartial(true)}
+            >
+              {copy.partProgramme}
+            </button>
+          </div>
+          {partial &&
+            events.map((e) => (
+              <label key={e.id} className="guest-moment" data-checked={chosen[e.id] === true}>
+                <Checkbox
+                  disabled={!open}
+                  checked={chosen[e.id] === true}
+                  aria-label={`${guestText(e.name, locale)} — ${guest.name}`}
+                  onCheckedChange={(v) => setChosen((all) => ({ ...all, [e.id]: v === true }))}
+                />
+                {guestText(e.name, locale)}
+              </label>
+            ))}
+        </div>
+      )}
       <div className="guest-contact-grid">
         <div className="grid grid-cols-2 gap-2">
           <Input
@@ -491,7 +633,7 @@ function PersonReply({
             // The dish belongs to the row; it opens once the person is marked as coming.
             const coming = answers[e.id] === true;
             const label =
-              events.length > 1 ? `${copy.meal} — ${guestText(e.name, locale)}` : copy.meal;
+              withMeal.length > 1 ? `${copy.meal} — ${guestText(e.name, locale)}` : copy.meal;
             return mealOptions.length ? (
               <Choice
                 key={e.id}
@@ -533,7 +675,7 @@ function PersonReply({
                 key={e.id}
                 aria-label={`${copy.dietary} — ${guest.name}`}
                 placeholder={
-                  events.length > 1
+                  withMeal.length > 1
                     ? `${copy.dietary} — ${guestText(e.name, locale)}`
                     : copy.dietary
                 }

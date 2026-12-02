@@ -111,13 +111,13 @@ describe("Private invitation card", () => {
   it("opens the reply on its own page", () => {
     page(<PrivateInvitation data={invitation} view="card" />);
     fireEvent.click(screen.getByRole("button", { name: "Répondre à l’invitation" }));
-    expect(calls.navigate).toHaveBeenCalledWith({ to: "/reponse" });
+    expect(calls.navigate).toHaveBeenCalledWith({ to: "/reponse", hash: "replies" });
   });
 
-  it("shows the reply form in the same framed card, with the way back", () => {
+  it("shows the guest space in the same framed card, with the way back", () => {
     const { container } = page(<PrivateInvitation data={invitation} view="space" />);
     expect(container.querySelectorAll(".invitation-card-wide")).toHaveLength(1);
-    expect(screen.getByText("Qui sera de la fête ?")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 2, name: "Le programme" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Le faire-part" }));
     expect(calls.navigate).toHaveBeenCalledWith({ to: "/invitation" });
   });
@@ -146,6 +146,7 @@ describe("Guest space, one page per section", () => {
       image: "art:church",
       imageUrl: "",
       address: "",
+      calendarStart: "",
     },
   ];
   const space = { ...invitation, programme } as unknown as InvitationData;
@@ -156,29 +157,40 @@ describe("Guest space, one page per section", () => {
     window.location.hash = "";
   });
 
-  it("opens on the reply alone, with the menu to the other pages", () => {
+  it("opens on the programme, the first entry of the menu", () => {
     const { container } = page(<PrivateInvitation data={space} view="space" />);
-    expect(link("Votre réponse")).toHaveAttribute("aria-current", "page");
-    expect(screen.getByText("Qui sera de la fête ?")).toBeVisible();
-    expect(screen.queryByRole("heading", { name: "Le programme" })).toBeNull();
+    const entries = within(menu())
+      .getAllByRole("link")
+      .map((entry) => entry.textContent);
+    expect(entries).toEqual([
+      "Le programme",
+      "Votre réponse",
+      "Vos chansons",
+      "Trouver ma table",
+      "Anecdote",
+    ]);
+    expect(link("Le programme")).toHaveAttribute("aria-current", "page");
+    expect(screen.getByRole("heading", { level: 2, name: "Le programme" })).toBeInTheDocument();
+    expect(screen.getByText("Qui sera de la fête ?")).not.toBeVisible();
     expect(container.querySelector("#seating")).toBeNull();
     expect(container.querySelector("#photos")).toBeNull();
     expect(container.querySelector("#playlist")).toBeNull();
+    // Directions and calendar belong to each moment now, not to the foot of the page.
+    expect(screen.queryByRole("button", { name: /Ajouter à mon calendrier/ })).toBeNull();
   });
 
   it("shows one section at a time when the menu is used", async () => {
     const { container } = page(<PrivateInvitation data={space} view="space" />);
-    fireEvent.click(link("Le programme"));
-    await waitFor(() => expect(link("Le programme")).toHaveAttribute("aria-current", "page"));
-    expect(window.location.hash).toBe("#itinerary");
-    expect(screen.getByRole("heading", { level: 2, name: "Le programme" })).toBeInTheDocument();
-    expect(screen.getByText("Un grand OUI")).toBeInTheDocument();
-    expect(screen.getByText("Qui sera de la fête ?")).not.toBeVisible();
+    fireEvent.click(link("Votre réponse"));
+    await waitFor(() => expect(link("Votre réponse")).toHaveAttribute("aria-current", "page"));
+    expect(window.location.hash).toBe("#replies");
+    expect(screen.getByText("Qui sera de la fête ?")).toBeVisible();
+    expect(screen.queryByRole("heading", { name: "Le programme" })).toBeNull();
     expect(container.querySelector("#seating")).toBeNull();
 
     fireEvent.click(link("Trouver ma table"));
     await waitFor(() => expect(container.querySelector("#seating")).not.toBeNull());
-    expect(screen.queryByRole("heading", { name: "Le programme" })).toBeNull();
+    expect(screen.getByText("Qui sera de la fête ?")).not.toBeVisible();
   });
 
   it("opens the page named in the address, as the table QR code does", async () => {
