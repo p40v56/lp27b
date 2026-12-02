@@ -1,0 +1,2 @@
+REVOKE ALL ON public.user_roles, public.invitation_groups, public.invitation_recipients, public.wedding_guests, public.wedding_events, public.event_eligibility, public.wedding_settings FROM anon;
+REVOKE INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER ON public.user_roles, public.invitation_groups, public.invitation_recipients, public.wedding_guests, public.wedding_events, public.event_eligibility, public.wedding_settings FROM authenticated;

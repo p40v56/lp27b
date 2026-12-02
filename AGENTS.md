@@ -28,3 +28,9 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+
+## Wedding application
+- Keep the public landing independent of private wedding records; public HTML and social metadata must never disclose invitation data.
+- Store invitation access and group membership in Cloud with RLS; update contacts are not identities and must never grant access.
+- Reserve two numbered administrator slots in the protected roles table; administrative policies also require MFA assurance level 2.
+- Keep guest copy in a browser-safe locale dictionary, including separate Arabic-script and Latin-script Lebanese variants, for consistent direction handling.
