@@ -7,7 +7,7 @@ const calls=vi.hoisted(()=>({create:vi.fn(),issue:vi.fn()}));
 vi.stubGlobal('ResizeObserver',class {observe(){} unobserve(){} disconnect(){}});
 vi.mock('@tanstack/react-start',()=>({useServerFn:(fn:unknown)=>fn}));
 vi.mock('@/lib/wedding.functions',()=>({createGuestInvitation:calls.create,issueInvitation:calls.issue}));
-const data:ManagementData={groups:[],guests:[],recipients:[],events:[{id:'30000000-0000-4000-8000-000000000001',name:{fr:'Mariage'},venue:{},starts_at:null,time_zone:null,published:false}],eligibility:[],responses:[],songs:[],contacts:[],slots:[],sections:[],tables:[],seats:[],photos:[],sends:[],deliveries:[],settings:{},audit:[]};
+const data:ManagementData={groups:[],guests:[],recipients:[],events:[{id:'30000000-0000-4000-8000-000000000001',name:{fr:'Mariage'},venue:{},starts_at:null,time_zone:null,published:false}],eligibility:[],responses:[],songs:[],contacts:[],slots:[],sections:[],tables:[],seats:[],photos:[],sends:[],deliveries:[],settings:{},programmeImages:{},audit:[]};
 afterEach(()=>{cleanup();vi.clearAllMocks();});
 describe('Administrator invitation actions',()=>{
  it('creates a guest, access recipient and companions in one request',async()=>{

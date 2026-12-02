@@ -241,12 +241,17 @@ export function EventManager({
   return (
     <section className="max-w-3xl">
       <div className="mb-7 flex flex-wrap items-center justify-between gap-4">
-        <h2 className="font-display text-3xl">Les événements</h2>
+        <h2 className="font-display text-3xl">Les événements avec réponse</h2>
         <Button variant="outline" onClick={() => setId("new")}>
           <Plus />
           Événement
         </Button>
       </div>
+      <p className="-mt-3 mb-7 text-sm text-muted-foreground">
+        C’est à ces événements que chaque invité répond « je serai là » ou « je ne pourrai pas
+        venir ». Un seul suffit en général : le mariage. Il doit être publié pour que les boutons de
+        présence et le choix du plat apparaissent.
+      </p>
       <div className="mb-7 grid gap-3 sm:grid-cols-2">
         <Choice
           label="Événement"

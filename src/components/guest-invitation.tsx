@@ -1,4 +1,4 @@
-import { useState, useEffect, type FormEvent, type ReactNode } from "react";
+import { Fragment, useState, useEffect, type FormEvent, type ReactNode } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -17,6 +17,7 @@ import { PrivatePostcard } from "./private-postcard";
 import { invitationDesignCopy } from "@/lib/invitation-design-copy";
 import { Seating, Memories, type SeatingData } from "./guest-extras";
 import { LanguageChoice } from "./language-choice";
+import { ProgrammeTimeline } from "./programme-timeline";
 import garden from "@/assets/public-garden.asset.json";
 
 function scrollToSection(id: string) {
@@ -349,72 +350,60 @@ export function PrivateInvitation({
         </section>
       )}
       <section id="itinerary" className="wedding-section scroll-mt-24">
-        <p className="wedding-eyebrow">❦</p>
-        <h2 className="font-display text-4xl">{copy.itinerary}</h2>
-        <div className="mt-8 divide-y">
-          {data.events.map((e) => {
-            const directions = mapsUrl(text(e.venue));
-            return (
-              <article key={e.id} className="grid gap-4 py-6 sm:grid-cols-[140px_1fr_auto]">
-                <time className="font-display text-2xl">
-                  {e.starts_at
-                    ? new Date(e.starts_at).toLocaleString(
-                        locale === "ar-Latn" ? "ar-LB" : locale,
-                        {
-                          timeZone: e.time_zone ?? "UTC",
-                          month: "short",
-                          day: "numeric",
-                          hour: "2-digit",
-                          minute: "2-digit",
-                        },
-                      )
-                    : "—"}
-                </time>
-                <div>
-                  <h3 className="font-display text-3xl">{text(e.name)}</h3>
-                  <p className="mt-2 text-sm text-muted-foreground">{text(e.venue)}</p>
-                  <p className="mt-2 text-sm">
-                    {activeGuests
-                      .filter((g) =>
-                        data.eligibility.some((x) => x.guest_id === g.id && x.event_id === e.id),
-                      )
-                      .map((g) => g.name)
-                      .join(" · ")}
-                  </p>
-                </div>
-                <div className="flex gap-1">
+        {data.programme.length > 0 ? (
+          <ProgrammeTimeline
+            moments={data.programme}
+            locale={locale}
+            fallback={data.settings.defaultLanguage}
+            heading={copy.itinerary}
+            directions={copy.directions}
+          />
+        ) : (
+          <>
+            <h2 className="programme-title">{copy.itinerary}</h2>
+            <p className="mt-6 text-muted-foreground">{copy.empty}</p>
+          </>
+        )}
+        {data.events.some((e) => e.starts_at || text(e.venue)) && (
+          <div className="programme-links">
+            {data.events.map((e) => {
+              const directions = mapsUrl(text(e.venue));
+              if (!directions && !e.starts_at) return null;
+              return (
+                <Fragment key={e.id}>
+                  {data.events.length > 1 && (
+                    <span className="programme-links-name">{text(e.name)}</span>
+                  )}
                   {directions && (
-                    <Button variant="ghost" size="icon" asChild>
+                    <Button variant="link" asChild>
                       <a
                         href={directions}
                         target="_blank"
                         rel="noopener noreferrer"
                         aria-label={`${copy.directions} — ${text(e.name)}`}
-                        title={copy.directions}
                       >
                         <Navigation />
+                        {copy.directions}
                       </a>
                     </Button>
                   )}
                   {e.starts_at && (
                     <Button
-                      variant="ghost"
-                      size="icon"
+                      variant="link"
                       aria-label={`${copy.calendar} — ${text(e.name)}`}
-                      title={copy.calendar}
                       onClick={() =>
                         downloadText("invitation.ics", calendarFile(e, locale), "text/calendar")
                       }
                     >
                       <CalendarPlus />
+                      {copy.calendar}
                     </Button>
                   )}
-                </div>
-              </article>
-            );
-          })}
-        </div>
-        {!data.events.length && <p className="mt-6 text-muted-foreground">{copy.empty}</p>}
+                </Fragment>
+              );
+            })}
+          </div>
+        )}
       </section>
       <section id="playlist" className="wedding-section music-section scroll-mt-24">
         <p className="section-kicker">♫</p>

@@ -14,6 +14,7 @@ import { AddInvitation, InvitationLink } from './admin-invitation-create';
 import { MessageManager } from './admin-messages';
 import { ReplyDashboard, AuditLog } from './admin-replies';
 import { SettingsManager, EventManager } from './admin-settings';
+import { ProgrammeManager } from './admin-programme';
 import { SeatingManager } from './admin-seating';
 import { weddingManagement,manageWedding,type ManagementData,type ManageInput } from '@/lib/wedding.functions';
 import { guestText,downloadText } from '@/lib/wedding-rules';
@@ -31,7 +32,7 @@ export function AdminWeddingSuite({tab}:{tab:string}) {
  {message&&<p role="status" className="mb-6 border-l-2 border-stationery-gold pl-4 text-sm">{message}</p>}
  {tab==='groups'&&<GroupManager data={data} act={act} run={input=>save({data:input})} busy={busy} preview={setPreview}/>}
  {tab==='settings'&&<SettingsManager data={data} act={act} busy={busy}/>}
- {tab==='event'&&<EventManager data={data} act={act} busy={busy}/>}
+ {tab==='event'&&<><ProgrammeManager data={data} act={act} busy={busy}/><EventManager data={data} act={act} busy={busy}/></>}
  {tab==='audit'&&<AuditLog data={data}/>}
  {tab==='replies'&&<ReplyDashboard data={data} preview={setPreview}/>}
  {tab==='content'&&<ContentManager data={data} act={act} busy={busy}/>}

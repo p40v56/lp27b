@@ -61,6 +61,7 @@ const invitation = {
   tables: [],
   seats: [],
   photos: [],
+  programme: [],
   settings: {
     seatingPublished: false,
     seatingDate: "",

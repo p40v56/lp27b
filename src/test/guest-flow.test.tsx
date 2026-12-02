@@ -88,6 +88,7 @@ function invitation(
     tables: [],
     seats: [],
     photos: [],
+    programme: [],
     settings: {
       seatingPublished: true,
       seatingDate: "",
