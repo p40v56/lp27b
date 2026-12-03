@@ -1,31 +1,63 @@
 import { useState, type FormEvent } from "react";
 import { useServerFn } from "@tanstack/react-start";
-import { CircleCheck, CircleDashed, MailCheck, Save } from "lucide-react";
+import { CircleCheck, CircleDashed, MailCheck, MessageCircle, Save } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Field } from "./wedding-fields";
 import { readSettings } from "@/lib/wedding-settings";
-import { sendTestEmail, type ManagementData, type ManageInput } from "@/lib/wedding.functions";
+import type { WeddingLocale } from "@/lib/wedding-copy";
+import {
+  sendTestEmail,
+  sendTestWhatsApp,
+  type ManagementData,
+  type ManageInput,
+} from "@/lib/wedding.functions";
 
 type Act = (input: ManageInput) => Promise<boolean>;
-
-/**
- * Everything that decides whether an e-mail really leaves the site: the
- * address it is sent from, a test that proves the address works, and the two
- * switches. Nothing can be switched on before a test e-mail succeeded.
- */
-export function SendingSetup({
-  data,
-  act,
-  busy,
-  refresh,
-}: {
+type Props = {
   data: ManagementData;
   act: Act;
   busy: boolean;
   refresh: () => Promise<unknown>;
-}) {
+};
+
+function Proof({ done, yes, no }: { done: boolean; yes: string; no: string }) {
+  return (
+    <p className="flex items-center gap-2 text-sm">
+      {done ? (
+        <>
+          <CircleCheck className="size-4 shrink-0 text-primary" />
+          {yes}
+        </>
+      ) : (
+        <>
+          <CircleDashed className="size-4 shrink-0 text-muted-foreground" />
+          {no}
+        </>
+      )}
+    </p>
+  );
+}
+
+/**
+ * Everything that decides whether a message really leaves the site: for
+ * e-mail, the address it is sent from, a test that proves the address works,
+ * and the two switches; for WhatsApp, the approved template, a test and its
+ * switch; then what the project is connected to. Nothing can be switched on
+ * before its test succeeded.
+ */
+export function SendingSetup(props: Props) {
+  return (
+    <>
+      <MailSetup {...props} />
+      <WhatsAppSetup {...props} />
+      <Connections data={props.data} />
+    </>
+  );
+}
+
+function MailSetup({ data, act, busy, refresh }: Props) {
   const settings = readSettings(data.settings);
   const test = useServerFn(sendTestEmail);
   const [email, setEmail] = useState(settings.senderEmail);
@@ -95,19 +127,11 @@ export function SendingSetup({
           <MailCheck />
           {testing ? "Envoi du test…" : "M’envoyer un e-mail de test"}
         </Button>
-        <p className="flex items-center gap-2 text-sm">
-          {settings.senderVerified ? (
-            <>
-              <CircleCheck className="size-4 text-primary" />
-              Adresse prouvée par un e-mail de test
-            </>
-          ) : (
-            <>
-              <CircleDashed className="size-4 text-muted-foreground" />
-              Adresse pas encore testée
-            </>
-          )}
-        </p>
+        <Proof
+          done={settings.senderVerified}
+          yes="Adresse prouvée par un e-mail de test"
+          no="Adresse pas encore testée"
+        />
       </div>
       {message && (
         <p role="status" className="mt-4 border-l-2 border-stationery-gold pl-4 text-sm">
@@ -156,6 +180,217 @@ export function SendingSetup({
           </p>
         )}
       </div>
+    </section>
+  );
+}
+
+const templateLanguages: { locale: WeddingLocale; label: string; example: string }[] = [
+  { locale: "fr", label: "Français", example: "fr" },
+  { locale: "en", label: "Anglais", example: "en" },
+  { locale: "ar", label: "Arabe", example: "ar" },
+  { locale: "ar-Latn", label: "Libanais latin", example: "" },
+];
+
+/**
+ * Automatic WhatsApp messages: the template WhatsApp approved, the language
+ * codes it was approved under, a test to one's own number, and the switch.
+ */
+function WhatsAppSetup({ data, act, busy, refresh }: Props) {
+  const settings = readSettings(data.settings);
+  const connected = data.sendingStatus?.whatsapp === true;
+  const test = useServerFn(sendTestWhatsApp);
+  const [template, setTemplate] = useState(settings.whatsappTemplate);
+  const [codes, setCodes] = useState(settings.whatsappLanguages);
+  const [number, setNumber] = useState("");
+  const [testing, setTesting] = useState(false);
+  const [message, setMessage] = useState("");
+  const changed =
+    template.trim() !== settings.whatsappTemplate ||
+    templateLanguages.some(
+      ({ locale }) => codes[locale].trim() !== settings.whatsappLanguages[locale],
+    );
+
+  async function save(e: FormEvent) {
+    e.preventDefault();
+    setMessage("");
+    await act({
+      kind: "settings",
+      values: { whatsappTemplate: template.trim(), whatsappLanguages: codes },
+    });
+  }
+  async function runTest() {
+    setTesting(true);
+    setMessage("");
+    try {
+      const result = await test({ data: { number, origin: window.location.origin } });
+      await refresh();
+      setMessage(
+        `Message de test accepté par WhatsApp pour le ${result.to}. Vérifiez qu’il arrive bien, puis activez l’envoi automatique.`,
+      );
+    } catch (error) {
+      setMessage(error instanceof Error && error.message ? error.message : "Test impossible.");
+    } finally {
+      setTesting(false);
+    }
+  }
+
+  return (
+    <section className="mb-14 max-w-3xl border-b pb-10" aria-labelledby="whatsapp-setup">
+      <h2 id="whatsapp-setup" className="font-display text-3xl">
+        WhatsApp automatique
+      </h2>
+      <p className="mt-3 text-sm text-muted-foreground">
+        WhatsApp n’accepte, pour écrire le premier, qu’un modèle de message approuvé à l’avance. Le
+        modèle doit contenir deux variables dans son texte : {"{{1}}"} reçoit votre message,{" "}
+        {"{{2}}"} le lien vers le site. Tant que ce réglage n’est pas activé, WhatsApp reste un
+        envoi à la main.
+      </p>
+      <div className="mt-4">
+        <Proof
+          done={connected}
+          yes="Compte WhatsApp connecté au projet"
+          no="Compte WhatsApp pas encore connecté au projet (jeton et identifiant du numéro manquants)"
+        />
+      </div>
+      <form onSubmit={save} className="mt-6 grid gap-5">
+        <Field label="Nom du modèle approuvé">
+          <Input
+            placeholder="message_des_maries"
+            value={template}
+            onChange={(e) => setTemplate(e.target.value)}
+            maxLength={512}
+          />
+        </Field>
+        <fieldset>
+          <legend className="text-sm">
+            Code de langue du modèle, pour chaque langue du site
+            <span className="block text-xs text-muted-foreground">
+              Laissez vide une langue sans modèle : ses invités reçoivent celui de la langue par
+              défaut du site.
+            </span>
+          </legend>
+          <div className="mt-3 grid gap-4 sm:grid-cols-4">
+            {templateLanguages.map(({ locale, label, example }) => (
+              <Field key={locale} label={label}>
+                <Input
+                  placeholder={example}
+                  value={codes[locale]}
+                  onChange={(e) => setCodes((old) => ({ ...old, [locale]: e.target.value }))}
+                  maxLength={10}
+                />
+              </Field>
+            ))}
+          </div>
+        </fieldset>
+        <div>
+          <Button disabled={busy || !changed}>
+            <Save />
+            Enregistrer le modèle
+          </Button>
+        </div>
+      </form>
+
+      <div className="mt-6 grid items-end gap-4 sm:grid-cols-[1fr_auto]">
+        <Field label="Votre numéro WhatsApp, pour le test">
+          <Input
+            type="tel"
+            placeholder="+33 6 12 34 56 78"
+            value={number}
+            onChange={(e) => setNumber(e.target.value)}
+            maxLength={30}
+          />
+        </Field>
+        <Button
+          type="button"
+          variant="outline"
+          disabled={
+            busy || testing || changed || !connected || !settings.whatsappTemplate || !number.trim()
+          }
+          onClick={() => void runTest()}
+        >
+          <MessageCircle />
+          {testing ? "Envoi du test…" : "M’envoyer un WhatsApp de test"}
+        </Button>
+      </div>
+      <div className="mt-4">
+        <Proof
+          done={settings.whatsappVerified}
+          yes="Modèle prouvé par un message de test"
+          no="Modèle pas encore testé"
+        />
+      </div>
+      {message && (
+        <p role="status" className="mt-4 border-l-2 border-stationery-gold pl-4 text-sm">
+          {message}
+        </p>
+      )}
+
+      <label className="mt-8 flex items-start gap-3 text-sm">
+        <Checkbox
+          className="mt-0.5"
+          checked={settings.whatsappEnabled}
+          disabled={busy || !settings.whatsappVerified}
+          onCheckedChange={(v) =>
+            void act({ kind: "settings", values: { whatsappEnabled: v === true } })
+          }
+        />
+        <span>
+          Envoyer les messages WhatsApp automatiquement
+          <span className="block text-xs text-muted-foreground">
+            Seuls les numéros dont le propriétaire a donné son accord reçoivent un message. Une
+            réponse « STOP » désinscrit le numéro. Rien ne part sans votre confirmation, message par
+            message.
+          </span>
+        </span>
+      </label>
+    </section>
+  );
+}
+
+/** What the project is wired to, and the addresses to give to each service. */
+function Connections({ data }: { data: ManagementData }) {
+  const status = data.sendingStatus;
+  const origin = typeof window === "undefined" ? "" : window.location.origin;
+  const rows = [
+    {
+      done: status?.job === true,
+      yes: "Tâche planifiée : clé présente",
+      no: "Tâche planifiée : pas encore en place (les messages programmés ne partiraient pas)",
+      address: "/api/public/jobs/sends",
+    },
+    {
+      done: status?.mailTracking === true,
+      yes: "Suivi des e-mails (reçu, rejeté) : secret présent",
+      no: "Suivi des e-mails (reçu, rejeté) : secret manquant",
+      address: "/api/public/hooks/resend",
+    },
+    {
+      done: status?.whatsappTracking === true,
+      yes: "Suivi WhatsApp (reçu, refusé, STOP) : secrets présents",
+      no: "Suivi WhatsApp (reçu, refusé, STOP) : secrets manquants",
+      address: "/api/public/hooks/whatsapp",
+    },
+  ];
+  return (
+    <section className="mb-14 max-w-3xl border-b pb-10" aria-labelledby="sending-connections">
+      <h2 id="sending-connections" className="font-display text-3xl">
+        Suivi et envois programmés
+      </h2>
+      <p className="mt-3 text-sm text-muted-foreground">
+        Ces trois branchements se font en dehors de cette page. Chaque adresse est celle à donner au
+        service concerné.
+      </p>
+      <ul className="mt-6 space-y-5">
+        {rows.map((row) => (
+          <li key={row.address}>
+            <Proof done={row.done} yes={row.yes} no={row.no} />
+            <code className="mt-1 block break-all ps-6 text-xs text-muted-foreground">
+              {origin}
+              {row.address}
+            </code>
+          </li>
+        ))}
+      </ul>
     </section>
   );
 }

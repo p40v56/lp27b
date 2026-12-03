@@ -29,7 +29,60 @@ export type WeddingSettings = {
   sendingEnabled: boolean;
   /** Guests may ask for a sign-in code by e-mail. */
   accessEmailEnabled: boolean;
+  /** The site's public address, kept for messages that leave when nobody has the site open. */
+  siteOrigin: string;
+  /** Name of the message template approved by WhatsApp, the same name in every language. */
+  whatsappTemplate: string;
+  /** For each language of the site, the language code the template was approved under. */
+  whatsappLanguages: Record<WeddingLocale, string>;
+  /** True once a test WhatsApp message left with that template. */
+  whatsappVerified: boolean;
+  /** WhatsApp messages leave on their own; off, an administrator writes them by hand. */
+  whatsappEnabled: boolean;
 };
+
+/** A template name as WhatsApp accepts it: lower-case letters, digits and underscores. */
+export function validTemplateName(value: unknown) {
+  return typeof value === "string" && /^[a-z0-9_]{1,512}$/.test(value) ? value : "";
+}
+
+/** A template language code such as "fr", "en_US" or "ar". */
+export function validTemplateLanguage(value: unknown) {
+  return typeof value === "string" && /^[a-z]{2,3}(_[A-Z]{2})?$/.test(value) ? value : "";
+}
+
+const siteLocales: WeddingLocale[] = ["fr", "en", "ar", "ar-Latn"];
+
+function templateLanguages(value: unknown): Record<WeddingLocale, string> {
+  const source: Record<string, unknown> =
+    value && typeof value === "object" && !Array.isArray(value)
+      ? (value as Record<string, unknown>)
+      : {};
+  const read = (key: WeddingLocale, fallback: string) =>
+    key in source ? validTemplateLanguage(source[key]) : fallback;
+  return {
+    fr: read("fr", "fr"),
+    en: read("en", "en"),
+    ar: read("ar", "ar"),
+    "ar-Latn": read("ar-Latn", ""),
+  };
+}
+
+/**
+ * The template language to use for a reader: their own, else the site's
+ * default language, else the first one filled in.
+ */
+export function templateLanguageFor(
+  settings: Pick<WeddingSettings, "whatsappLanguages" | "defaultLanguage">,
+  locale: WeddingLocale,
+) {
+  return (
+    settings.whatsappLanguages[locale] ||
+    settings.whatsappLanguages[settings.defaultLanguage] ||
+    siteLocales.map((key) => settings.whatsappLanguages[key]).find(Boolean) ||
+    ""
+  );
+}
 
 /** A dish can carry a full menu line; a reply stores at most this many characters. */
 export const mealNameLimit = 200;
@@ -95,6 +148,11 @@ export function readSettings(values: unknown): WeddingSettings {
     senderVerified: source["sender_verified"] === true,
     sendingEnabled: source["sending_enabled"] === true,
     accessEmailEnabled: source["access_email_enabled"] === true,
+    siteOrigin: text(source["site_origin"], 200),
+    whatsappTemplate: validTemplateName(source["whatsapp_template"]),
+    whatsappLanguages: templateLanguages(source["whatsapp_languages"]),
+    whatsappVerified: source["whatsapp_verified"] === true,
+    whatsappEnabled: source["whatsapp_enabled"] === true,
   };
 }
 

@@ -16,6 +16,9 @@ import { Route as InfosRouteImport } from './routes/infos'
 import { Route as InvitationRouteImport } from './routes/invitation'
 import { Route as ReponseRouteImport } from './routes/reponse'
 import { Route as LienTokenRouteImport } from './routes/lien.$token'
+import { Route as ApiPublicHooksResendRouteImport } from './routes/api/public/hooks/resend'
+import { Route as ApiPublicHooksWhatsappRouteImport } from './routes/api/public/hooks/whatsapp'
+import { Route as ApiPublicJobsSendsRouteImport } from './routes/api/public/jobs/sends'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -52,6 +55,21 @@ const LienTokenRoute = LienTokenRouteImport.update({
   path: '/lien/$token',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiPublicHooksResendRoute = ApiPublicHooksResendRouteImport.update({
+  id: '/api/public/hooks/resend',
+  path: '/api/public/hooks/resend',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiPublicHooksWhatsappRoute = ApiPublicHooksWhatsappRouteImport.update({
+  id: '/api/public/hooks/whatsapp',
+  path: '/api/public/hooks/whatsapp',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiPublicJobsSendsRoute = ApiPublicJobsSendsRouteImport.update({
+  id: '/api/public/jobs/sends',
+  path: '/api/public/jobs/sends',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -61,6 +79,9 @@ export interface FileRoutesByFullPath {
   '/invitation': typeof InvitationRoute
   '/reponse': typeof ReponseRoute
   '/lien/$token': typeof LienTokenRoute
+  '/api/public/hooks/resend': typeof ApiPublicHooksResendRoute
+  '/api/public/hooks/whatsapp': typeof ApiPublicHooksWhatsappRoute
+  '/api/public/jobs/sends': typeof ApiPublicJobsSendsRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -70,6 +91,9 @@ export interface FileRoutesByTo {
   '/invitation': typeof InvitationRoute
   '/reponse': typeof ReponseRoute
   '/lien/$token': typeof LienTokenRoute
+  '/api/public/hooks/resend': typeof ApiPublicHooksResendRoute
+  '/api/public/hooks/whatsapp': typeof ApiPublicHooksWhatsappRoute
+  '/api/public/jobs/sends': typeof ApiPublicJobsSendsRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -80,6 +104,9 @@ export interface FileRoutesById {
   '/invitation': typeof InvitationRoute
   '/reponse': typeof ReponseRoute
   '/lien/$token': typeof LienTokenRoute
+  '/api/public/hooks/resend': typeof ApiPublicHooksResendRoute
+  '/api/public/hooks/whatsapp': typeof ApiPublicHooksWhatsappRoute
+  '/api/public/jobs/sends': typeof ApiPublicJobsSendsRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -91,6 +118,9 @@ export interface FileRouteTypes {
     | '/invitation'
     | '/reponse'
     | '/lien/$token'
+    | '/api/public/hooks/resend'
+    | '/api/public/hooks/whatsapp'
+    | '/api/public/jobs/sends'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -100,6 +130,9 @@ export interface FileRouteTypes {
     | '/invitation'
     | '/reponse'
     | '/lien/$token'
+    | '/api/public/hooks/resend'
+    | '/api/public/hooks/whatsapp'
+    | '/api/public/jobs/sends'
   id:
     | '__root__'
     | '/'
@@ -109,6 +142,9 @@ export interface FileRouteTypes {
     | '/invitation'
     | '/reponse'
     | '/lien/$token'
+    | '/api/public/hooks/resend'
+    | '/api/public/hooks/whatsapp'
+    | '/api/public/jobs/sends'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -119,6 +155,9 @@ export interface RootRouteChildren {
   InvitationRoute: typeof InvitationRoute
   ReponseRoute: typeof ReponseRoute
   LienTokenRoute: typeof LienTokenRoute
+  ApiPublicHooksResendRoute: typeof ApiPublicHooksResendRoute
+  ApiPublicHooksWhatsappRoute: typeof ApiPublicHooksWhatsappRoute
+  ApiPublicJobsSendsRoute: typeof ApiPublicJobsSendsRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -172,6 +211,27 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof LienTokenRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/public/hooks/resend': {
+      id: '/api/public/hooks/resend'
+      path: '/api/public/hooks/resend'
+      fullPath: '/api/public/hooks/resend'
+      preLoaderRoute: typeof ApiPublicHooksResendRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/public/hooks/whatsapp': {
+      id: '/api/public/hooks/whatsapp'
+      path: '/api/public/hooks/whatsapp'
+      fullPath: '/api/public/hooks/whatsapp'
+      preLoaderRoute: typeof ApiPublicHooksWhatsappRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/public/jobs/sends': {
+      id: '/api/public/jobs/sends'
+      path: '/api/public/jobs/sends'
+      fullPath: '/api/public/jobs/sends'
+      preLoaderRoute: typeof ApiPublicJobsSendsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -183,6 +243,9 @@ const rootRouteChildren: RootRouteChildren = {
   InvitationRoute: InvitationRoute,
   ReponseRoute: ReponseRoute,
   LienTokenRoute: LienTokenRoute,
+  ApiPublicHooksResendRoute: ApiPublicHooksResendRoute,
+  ApiPublicHooksWhatsappRoute: ApiPublicHooksWhatsappRoute,
+  ApiPublicJobsSendsRoute: ApiPublicJobsSendsRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

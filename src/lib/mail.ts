@@ -130,6 +130,11 @@ export function composeMail(input: {
   return { subject: input.subject.trim(), html, text };
 }
 
+/** The sentence that names who is still awaited, in the reader's language. */
+export function missingLine(locale: WeddingLocale, missing: string) {
+  return `${copy[locale].missing} ${missing}`;
+}
+
 /**
  * A link that opens WhatsApp on the administrator's own phone or computer,
  * with the message already written: they only have to press Send.

@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { Check, Eye, MessageCircle, RotateCcw, Send } from "lucide-react";
+import { CalendarClock, Check, Eye, MessageCircle, RotateCcw, Send, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -9,9 +9,11 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Field, Choice } from "./wedding-fields";
 import {
+  cancelScheduledSend,
   continueSend,
   prepareMessage,
   retrySend,
+  scheduleSend,
   startSend,
   type ManagementData,
 } from "@/lib/wedding.functions";
@@ -36,13 +38,17 @@ const languageNames: Record<string, string> = {
   "ar-Latn": "libanais latin",
 };
 const manualWhatsApp = "WhatsApp : envoi à la main";
+const channelNames: Record<string, string> = { email: "E-mail", whatsapp: "WhatsApp" };
+const when = (instant: string) =>
+  new Date(instant).toLocaleString("fr-FR", { dateStyle: "long", timeStyle: "short" });
 
 /**
  * Composes a message, shows the exact recipients and text before anything
- * leaves, then either keeps it as a simulation or really sends the e-mails, a
- * few at a time, with the count shown as it goes. WhatsApp is written by hand:
- * a link opens the chat with the text ready. A reminder lists only groups that
- * still owe an answer.
+ * leaves, then keeps it as a simulation, really sends it a few messages at a
+ * time with the count shown as it goes, or programmes it for a later time.
+ * WhatsApp leaves on its own once its template is set up and switched on;
+ * until then it is written by hand: a link opens the chat with the text ready.
+ * A reminder lists only groups that still owe an answer.
  */
 export function MessageManager({ data, preset }: { data: ManagementData; preset?: MessagePreset }) {
   const prepare = useServerFn(prepareMessage);
@@ -58,24 +64,32 @@ export function MessageManager({ data, preset }: { data: ManagementData; preset?
   const begin = useServerFn(startSend);
   const carryOn = useServerFn(continueSend);
   const again = useServerFn(retrySend);
-  // While e-mails are leaving: how many are done, out of how many.
+  const later = useServerFn(scheduleSend);
+  const cancel = useServerFn(cancelScheduledSend);
+  // The date and time, on this device's clock, a message is programmed for.
+  const [at, setAt] = useState("");
+  // While messages are leaving: how many are done, out of how many.
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
   const settings = readSettings(data.settings);
   const live = settings.sendingEnabled && settings.senderVerified;
+  const whatsappAuto =
+    settings.whatsappEnabled && settings.whatsappVerified && !!settings.whatsappTemplate;
   const languages = [...new Set(data.groups.map((g) => g.preferred_language))];
   // What a hand-written WhatsApp message says: the text, then the way to the site.
   const whatsappText = (text: string) => `${text}\n\n${window.location.origin}/`;
 
-  /** Sends what is waiting for one message, a few e-mails per call, until nothing is left. */
+  /** Sends what is waiting for one message, a few at a time, until nothing is left. */
   async function run(sendId: string, total: number) {
     let done = 0;
     let failed = 0;
+    let held = "";
     setProgress({ done, total });
     try {
       for (;;) {
         const step = await carryOn({ data: { sendId, origin: window.location.origin } });
         done += step.sent + step.failed;
         failed += step.failed;
+        held = step.blocked ?? "";
         setProgress({ done, total: Math.max(total, done + step.remaining) });
         if (!step.remaining) break;
         // Asked to slow down: wait a moment. Nothing moved and no such request: stop rather than loop.
@@ -83,13 +97,13 @@ export function MessageManager({ data, preset }: { data: ManagementData; preset?
         else if (!step.sent && !step.failed) break;
       }
       setMessage(
-        failed
-          ? `${done - failed} e-mail(s) envoyé(s), ${failed} en échec : voir l’historique pour réessayer.`
-          : `${done} e-mail(s) envoyé(s).`,
+        (failed
+          ? `${done - failed} message(s) envoyé(s), ${failed} en échec : voir l’historique pour réessayer.`
+          : `${done} message(s) envoyé(s).`) + (held ? ` Le reste attend : ${held}` : ""),
       );
     } catch (e) {
       setMessage(
-        `${e instanceof Error ? e.message : "Envoi interrompu."} ${done} e-mail(s) parti(s) ; le reste attend dans l’historique.`,
+        `${e instanceof Error ? e.message : "Envoi interrompu."} ${done} message(s) parti(s) ; le reste attend dans l’historique.`,
       );
     } finally {
       setProgress(null);
@@ -98,13 +112,20 @@ export function MessageManager({ data, preset }: { data: ManagementData; preset?
   }
   async function sendForReal() {
     if (!preview) return;
-    const count = preview.destinations.filter((d) => d.status === "queued").length;
+    const ready = preview.destinations.filter((d) => d.status === "queued");
+    const mails = ready.filter((d) => d.channel === "email").length;
+    const chats = ready.length - mails;
+    const target = [
+      mails ? `${mails} adresse(s) e-mail` : "",
+      chats ? `${chats} numéro(s) WhatsApp` : "",
+    ]
+      .filter(Boolean)
+      .join(" et ");
     const warning =
       kind === "invitation"
         ? "\n\nChaque destinataire reçoit un nouveau lien personnel : les liens déjà transmis cesseront de fonctionner."
         : "";
-    if (!window.confirm(`Envoyer réellement ce message à ${count} adresse(s) e-mail ?${warning}`))
-      return;
+    if (!window.confirm(`Envoyer réellement ce message à ${target} ?${warning}`)) return;
     setBusy(true);
     setMessage("");
     try {
@@ -113,6 +134,53 @@ export function MessageManager({ data, preset }: { data: ManagementData; preset?
       await run(started.sendId, started.queued);
     } catch (e) {
       setMessage(e instanceof Error ? e.message : "Envoi impossible.");
+    } finally {
+      setBusy(false);
+    }
+  }
+  /** Keeps the message for the chosen time; the scheduled job sends it then. */
+  async function schedule() {
+    const instant = new Date(at);
+    if (!at || Number.isNaN(instant.getTime())) return;
+    setBusy(true);
+    setMessage("");
+    try {
+      const kept = await later({
+        data: {
+          groups,
+          subject,
+          body,
+          channels,
+          kind,
+          at: instant.toISOString(),
+          origin: window.location.origin,
+        },
+      });
+      setPreview(null);
+      setAt("");
+      await cache.invalidateQueries({ queryKey: ["wedding-management"] });
+      setMessage(
+        `Message programmé pour le ${when(instant.toISOString())}. Ses destinataires seront établis à ce moment-là.` +
+          (kept.jobReady
+            ? ""
+            : " Attention : la tâche planifiée du projet n’est pas encore en place ; sans elle, rien ne partira."),
+      );
+    } catch (e) {
+      setMessage(e instanceof Error ? e.message : "Programmation impossible.");
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function unschedule(sendId: string) {
+    if (!window.confirm("Annuler ce message programmé ?")) return;
+    setBusy(true);
+    setMessage("");
+    try {
+      await cancel({ data: { sendId } });
+      await cache.invalidateQueries({ queryKey: ["wedding-management"] });
+      setMessage("Message programmé annulé.");
+    } catch (e) {
+      setMessage(e instanceof Error ? e.message : "Annulation impossible.");
     } finally {
       setBusy(false);
     }
@@ -159,7 +227,10 @@ export function MessageManager({ data, preset }: { data: ManagementData; preset?
         {live
           ? `Envoi réel des e-mails activé, depuis ${settings.senderEmail}`
           : "Simulation uniquement : l’envoi réel des e-mails n’est pas activé"}{" "}
-        · WhatsApp : à la main, message pré-rempli
+        ·{" "}
+        {whatsappAuto
+          ? `WhatsApp : envoi automatique avec le modèle ${settings.whatsappTemplate}`
+          : "WhatsApp : à la main, message pré-rempli"}
       </p>
       <form onSubmit={submit} className="mt-8 grid gap-8 lg:grid-cols-[260px_1fr]">
         <div>
@@ -234,6 +305,12 @@ export function MessageManager({ data, preset }: { data: ManagementData; preset?
               manque à chacun.
             </p>
           )}
+          {whatsappAuto && channels.includes("whatsapp") && (
+            <p className="text-xs text-muted-foreground">
+              Sur WhatsApp, le texte part sur une seule ligne, dans le modèle approuvé, suivi du
+              lien vers le site ; au-delà de 700 caractères il est coupé.
+            </p>
+          )}
           <div className="flex gap-6">
             {(["email", "whatsapp"] as const).map((c) => (
               <label key={c} className="flex items-center gap-3 text-sm">
@@ -276,6 +353,8 @@ export function MessageManager({ data, preset }: { data: ManagementData; preset?
           {data.sends.map((send) => {
             const rows = data.deliveries.filter((d) => d.send_id === send.id);
             const count = (status: string) => rows.filter((d) => d.status === status).length;
+            // Programmed and not yet started: its recipients are worked out when the time comes.
+            const pending = !send.dry_run && !!send.scheduled_at && !rows.length;
             return (
               <div key={send.id} className="border-b py-5">
                 <p className="font-medium">
@@ -284,12 +363,31 @@ export function MessageManager({ data, preset }: { data: ManagementData; preset?
                     ·{" "}
                     {send.dry_run
                       ? "Simulation"
-                      : `Envoi réel : ${count("sent") + count("delivered")} envoyé(s)${count("failed") ? `, ${count("failed")} en échec` : ""}${count("queued") ? `, ${count("queued")} en attente` : ""}`}
+                      : pending && send.scheduled_at
+                        ? `Programmé pour le ${when(send.scheduled_at)}`
+                        : `Envoi réel : ${count("sent") + count("delivered")} envoyé(s)${count("delivered") ? `, dont ${count("delivered")} reçu(s)` : ""}${count("failed") ? `, ${count("failed")} en échec` : ""}${count("queued") ? `, ${count("queued")} en attente` : ""}`}
                   </span>
                 </p>
                 <time className="text-xs text-muted-foreground">
                   {new Date(send.created_at).toLocaleString("fr-FR")}
                 </time>
+                {pending && (
+                  <div className="mt-3 flex flex-wrap items-center gap-3">
+                    <p className="text-sm text-muted-foreground">
+                      {send.channels.map((c) => channelNames[c] ?? c).join(" et ")} ·{" "}
+                      {send.group_ids.length} groupe(s) · destinataires établis au moment de l’envoi
+                    </p>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      disabled={busy}
+                      onClick={() => void unschedule(send.id)}
+                    >
+                      <X />
+                      Annuler
+                    </Button>
+                  </div>
+                )}
                 {!send.dry_run && (count("queued") > 0 || count("failed") > 0) && (
                   <div className="mt-3 flex flex-wrap gap-3">
                     {count("queued") > 0 && (
@@ -368,7 +466,9 @@ export function MessageManager({ data, preset }: { data: ManagementData; preset?
                   </a>
                 )}
                 <span className="block text-xs text-muted-foreground">
-                  {d.status === "queued" ? "E-mail prêt à partir" : "Pas d’envoi automatique"}
+                  {d.status === "queued"
+                    ? `${channelNames[d.channel] ?? d.channel} prêt à partir`
+                    : "Pas d’envoi automatique"}
                   {d.reason ? ` · ${d.reason}` : ""}
                 </span>
               </p>
@@ -384,8 +484,10 @@ export function MessageManager({ data, preset }: { data: ManagementData; preset?
               onClick={() => void sendForReal()}
             >
               <Send />
-              Envoyer réellement les e-mails (
-              {preview?.destinations.filter((d) => d.status === "queued").length ?? 0})
+              {preview?.destinations.some((d) => d.status === "queued" && d.channel === "whatsapp")
+                ? "Envoyer réellement"
+                : "Envoyer réellement les e-mails"}{" "}
+              ({preview?.destinations.filter((d) => d.status === "queued").length ?? 0})
             </Button>
             <Button
               variant="outline"
@@ -401,6 +503,37 @@ export function MessageManager({ data, preset }: { data: ManagementData; preset?
               Envoi réel indisponible : {preview.sendingBlock}
             </p>
           )}
+          <div className="mt-2 border-t pt-4">
+            <div className="flex flex-wrap items-end gap-3">
+              <Field label="Ou programmer l’envoi pour le">
+                <Input
+                  type="datetime-local"
+                  value={at}
+                  onChange={(e) => setAt(e.target.value)}
+                  disabled={busy || !!preview?.sendingBlock}
+                />
+              </Field>
+              <Button
+                variant="outline"
+                disabled={busy || !at || !!preview?.sendingBlock}
+                onClick={() => void schedule()}
+              >
+                <CalendarClock />
+                Programmer l’envoi
+              </Button>
+            </div>
+            <p className="mt-2 text-xs text-muted-foreground">
+              Heure de cet appareil. La liste ci-dessus est celle d’aujourd’hui : à l’heure choisie,
+              les destinataires sont établis à nouveau
+              {kind === "reminder"
+                ? " (seuls ceux qui n’ont toujours pas répondu sont relancés)"
+                : ""}
+              {preview && !preview.jobReady
+                ? ". La tâche planifiée du projet n’est pas encore en place : sans elle, rien ne partira"
+                : ""}
+              .
+            </p>
+          </div>
         </DialogContent>
       </Dialog>
     </section>

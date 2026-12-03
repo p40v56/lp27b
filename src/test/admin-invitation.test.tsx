@@ -43,6 +43,7 @@ const data: ManagementData = {
   sends: [],
   deliveries: [],
   settings: {},
+  sendingStatus: { mailTracking: false, whatsapp: false, whatsappTracking: false, job: false },
   programmeImages: {},
   groupMessages: [],
   audit: [],
