@@ -12,6 +12,7 @@ import { Field,Choice } from './wedding-fields';
 import { InvitationPage } from './guest-invitation';
 import { AddInvitation, InvitationLink } from './admin-invitation-create';
 import { MessageManager } from './admin-messages';
+import { SendingSetup } from './admin-sending';
 import { ReplyDashboard, AuditLog } from './admin-replies';
 import { SettingsManager } from './admin-settings';
 import { ProgrammeManager } from './admin-programme';
@@ -41,7 +42,7 @@ export function AdminWeddingSuite({tab}:{tab:string}) {
  {tab==='content'&&<ContentManager data={data} act={act} busy={busy}/>}
  {tab==='seating'&&<SeatingManager data={data} act={act} busy={busy}/>}
  {tab==='photos'&&<PhotoManager data={data} act={act} busy={busy}/>}
- {tab==='messages'&&<MessageManager data={data}/>}
+ {tab==='messages'&&<><SendingSetup data={data} act={act} busy={busy} refresh={()=>cache.invalidateQueries({queryKey:['wedding-management']})}/><MessageManager data={data}/></>}
  {tab==='exports'&&<Exports data={data}/>}
  <Dialog open={!!preview} onOpenChange={open=>{if(!open)setPreview('');}}><DialogContent className="max-h-[90svh] w-[calc(100%-2rem)] max-w-6xl overflow-y-auto p-0"><DialogTitle className="px-6 pt-6">Aperçu de l’invitation</DialogTitle><DialogDescription className="px-6">Les sections non publiées restent masquées.</DialogDescription>{preview&&<InvitationPage groupId={preview}/>}</DialogContent></Dialog>
  </div>;

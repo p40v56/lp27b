@@ -20,6 +20,15 @@ export type WeddingSettings = {
   seatingDate: string;
   weddingDayMode: WeddingDayMode;
   defaultLanguage: WeddingLocale;
+  /** The address guests' e-mails are sent from, on the domain verified with the mail service. */
+  senderEmail: string;
+  senderName: string;
+  /** True once a test e-mail left from that address. */
+  senderVerified: boolean;
+  /** Real e-mails to guests are allowed; off, every message stays a simulation. */
+  sendingEnabled: boolean;
+  /** Guests may ask for a sign-in code by e-mail. */
+  accessEmailEnabled: boolean;
 };
 
 /** A dish can carry a full menu line; a reply stores at most this many characters. */
@@ -81,6 +90,11 @@ export function readSettings(values: unknown): WeddingSettings {
           ? "on"
           : "auto",
     defaultLanguage: locale(source["default_language"]),
+    senderEmail: text(source["sender_email"], 200),
+    senderName: text(source["sender_name"], 80),
+    senderVerified: source["sender_verified"] === true,
+    sendingEnabled: source["sending_enabled"] === true,
+    accessEmailEnabled: source["access_email_enabled"] === true,
   };
 }
 
