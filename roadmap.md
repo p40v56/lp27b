@@ -43,4 +43,4 @@
 - [x] Complete personal invitation link access; avoid duplicate exchanges and shared privileged-client session contamination.
 - [ ] Enable guest recovery codes by email — waiting for verified sender and explicit email activation.
 - [x] Verify signed-in fake guest replies, manual songs, conflict handling, photo access, phone layout and signed-out private-page protection; 17 unit tests passed.
-- [ ] Invitation : afficher le jour de la semaine avec la date (ex. Jeudi 24 Juin 2027)
+- [x] Invitation : afficher le jour de la semaine avec la date (ex. Jeudi 24 Juin 2027)

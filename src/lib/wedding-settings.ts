@@ -207,17 +207,22 @@ const lebaneseMonths = [
 ];
 
 /** Writes a stored YYYY-MM-DD date the way each language reads it. */
-export function formatWeddingDate(date: string, language: WeddingLocale) {
+const lebaneseWeekdays = ["el Ahad", "el Tanein", "el Talata", "el Arbaa", "el Khamis", "el Jemaa", "el Sabt"];
+
+export function formatWeddingDate(date: string, language: WeddingLocale, withWeekday = false) {
   if (!validDate(date)) return "";
   const [year = 0, month = 1, day = 1] = date.split("-").map(Number);
-  if (language === "ar-Latn") return `${day} ${lebaneseMonths[month - 1] ?? ""} ${year}`;
+  const when = new Date(Date.UTC(year, month - 1, day));
+  if (language === "ar-Latn") return `${withWeekday ? `${lebaneseWeekdays[when.getUTCDay()] ?? ""} ` : ""}${day} ${lebaneseMonths[month - 1] ?? ""} ${year}`;
   const tag = language === "ar" ? "ar-LB" : language === "en" ? "en-GB" : "fr-FR";
-  return new Intl.DateTimeFormat(tag, {
+  const text = new Intl.DateTimeFormat(tag, {
+    ...(withWeekday ? { weekday: "long" as const } : {}),
     day: "numeric",
     month: "long",
     year: "numeric",
     timeZone: "UTC",
-  }).format(new Date(Date.UTC(year, month - 1, day)));
+  }).format(when);
+  return withWeekday && language === "fr" ? text.replace(/(^|\s)(\p{Ll})/gu, (_, sp: string, c: string) => sp + c.toUpperCase()) : text;
 }
 
 function offsetAt(instant: number, zone: string) {

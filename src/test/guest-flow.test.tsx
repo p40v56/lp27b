@@ -589,7 +589,7 @@ describe("Private postcard", () => {
       />,
     );
     expect(screen.getByText("A & B")).toBeInTheDocument();
-    expect(screen.getByText("24 June 2030")).toBeInTheDocument();
+    expect(screen.getByText("Monday, 24 June 2030")).toBeInTheDocument();
     expect(screen.getByText("Somewhere")).toBeInTheDocument();
     expect(screen.getByText("Kindly RSVP by 1 March 2030.")).toBeInTheDocument();
   });

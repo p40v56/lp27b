@@ -22,7 +22,7 @@ export function PrivatePostcard({
   const c = invitationDesignCopy[locale];
   const copy = guestCopy[locale];
   const { coupleNames, weddingDate, weddingVenue, rsvpDeadline, weddingDay } = data.settings;
-  const date = formatWeddingDate(weddingDate, locale);
+  const date = formatWeddingDate(weddingDate, locale, true);
   // Non-breaking spaces keep the day, month and year together: the year never
   // ends up alone on a second line.
   const deadline = formatWeddingDate(rsvpDeadline, locale).replace(/ /g, " ");
