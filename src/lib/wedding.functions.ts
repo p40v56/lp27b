@@ -589,12 +589,12 @@ export const requestGuestCode=createServerFn({method:'POST'})
    const config=settings&&typeof settings==='object'&&!Array.isArray(settings)?settings:{};
    if(config['sender_verified']!==true || config['access_email_enabled']!==true || typeof config['sender_email']!=='string') return {status:'setup_required' as const};
    const recipient=checked(await supabaseAdmin.from('invitation_recipients').select('user_id,sign_in_email').eq('sign_in_email',data.email.toLowerCase()).is('revoked_at',null).maybeSingle());
-   if(!recipient?.user_id) return {status:'sent' as const};
+   if(!recipient?.user_id) return {status:'unknown' as const};
    const generated=await supabaseAdmin.auth.admin.generateLink({type:'magiclink',email:recipient.sign_in_email});
    if(generated.error || !generated.data.properties?.email_otp) throw new Error('Envoi indisponible.');
    const key=process.env['LOVABLE_API_KEY'],connection=process.env['RESEND_API_KEY'];
    if(!key || !connection) return {status:'setup_required' as const};
-   const result=await fetch('https://connector-gateway.lovable.dev/resend/emails',{method:'POST',headers:{'Content-Type':'application/json',Authorization:`Bearer ${key}`,'X-Connection-Api-Key':connection},body:JSON.stringify({from:config['sender_email'],to:[recipient.sign_in_email],subject:'Invitation privée',text:generated.data.properties.email_otp})});
+   const result=await fetch('https://connector-gateway.lovable.dev/resend/emails',{method:'POST',headers:{'Content-Type':'application/json',Authorization:`Bearer ${key}`,'X-Connection-Api-Key':connection},body:JSON.stringify({from:config['sender_email'],to:[recipient.sign_in_email],subject:'Votre code d’accès · Your access code',text:`Votre code d’accès à l’invitation : ${generated.data.properties.email_otp}\n\nYour invitation access code: ${generated.data.properties.email_otp}\n\nCe code expire bientôt. This code expires soon.`})});
    if(!result.ok){const body=await result.text();console.error(`Resend [${result.status}]: ${body}`);throw new Error(`Resend [${result.status}]: ${body}`);}
    return {status:'sent' as const};
  });

@@ -46,6 +46,10 @@ export function GuestAccess({ locale }: { locale: WeddingLocale }) {
       setMessage(copy.pending);
       return;
     }
+    if (result.status === "unknown") {
+      setMessage(copy.unknown);
+      return;
+    }
     setEmail(address);
     setSent(true);
     setCode("");
