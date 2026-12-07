@@ -21,7 +21,7 @@ export function AdminAccess() {
       if (!sent) {
         const result = await sendCode({ data: { email } });
         if (result.status === "setup_required") {
-          setMessage("L’adresse d’expédition n’est pas encore vérifiée. Votre compte est réservé ; les codes pourront être envoyés dès la validation du domaine.");
+          setMessage("Le service d’e-mail n’est pas connecté au projet : aucun code ne peut être envoyé pour l’instant.");
         } else { setSent(true); setMessage("Si cette adresse correspond à un administrateur, un code lui a été envoyé."); }
       } else {
         const { error } = await supabase.auth.verifyOtp({ email, token: code, type: "magiclink" });

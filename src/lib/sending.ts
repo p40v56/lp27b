@@ -216,7 +216,21 @@ export function sendingStatus() {
   };
 }
 
-type Outcome = { ok: true; id: string } | { ok: false; status: number; error: string };
+/**
+ * unreachable: the request never got to the service (the network in front of it
+ * answered in its place), so nothing was sent and trying again later is safe.
+ */
+type Outcome =
+  | { ok: true; id: string }
+  | { ok: false; status: number; error: string; unreachable?: boolean; network?: string };
+
+/**
+ * The code of a network error answered in place of a service ("error code: 1016"
+ * is the network saying it cannot find the service's address); empty otherwise.
+ */
+export function networkErrorCode(text: string) {
+  return /^\s*error code: (\d{3,4})\s*$/.exec(text)?.[1] ?? "";
+}
 
 /** One e-mail through the mail service. A 429 means "slow down": the caller keeps the message for later. */
 export async function deliverEmail(mail: {
@@ -231,29 +245,46 @@ export async function deliverEmail(mail: {
   if (!key || !connection)
     return { ok: false, status: 0, error: "Le service d’e-mail n’est pas connecté au projet." };
   try {
-    const result = await fetch("https://connector-gateway.lovable.dev/resend/emails", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${key}`,
-        "X-Connection-Api-Key": connection,
-      },
-      body: JSON.stringify({
-        from: mail.from,
-        to: [mail.to],
-        subject: mail.subject,
-        html: mail.html,
-        text: mail.text,
-      }),
-    });
-    const text = await result.text();
+    const post = () =>
+      fetch("https://connector-gateway.lovable.dev/resend/emails", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${key}`,
+          "X-Connection-Api-Key": connection,
+        },
+        body: JSON.stringify({
+          from: mail.from,
+          to: [mail.to],
+          subject: mail.subject,
+          html: mail.html,
+          text: mail.text,
+        }),
+      });
+    let result = await post();
+    let text = await result.text();
+    // The network did not find the service: nothing was sent, so one more try is safe.
+    if (networkErrorCode(text)) {
+      await new Promise((resolve) => setTimeout(resolve, 500));
+      result = await post();
+      text = await result.text();
+    }
     if (!result.ok) {
       console.error(`Resend [${result.status}]: ${text}`);
-      return {
-        ok: false,
-        status: result.status,
-        error: `Refusé par le service d’e-mail (${result.status}) : ${text.slice(0, 300)}`,
-      };
+      const network = networkErrorCode(text);
+      return network
+        ? {
+            ok: false,
+            status: result.status,
+            unreachable: true,
+            network,
+            error: `Service d’e-mail injoignable (erreur réseau ${network})`,
+          }
+        : {
+            ok: false,
+            status: result.status,
+            error: `Refusé par le service d’e-mail (${result.status}) : ${text.slice(0, 300)}`,
+          };
     }
     let id = "";
     try {
@@ -595,7 +626,9 @@ export async function processSend(c: Client, sendId: string, origin: string, lim
         error: error instanceof Error ? error.message : "Envoi impossible.",
       };
     }
-    if (!outcome.ok && outcome.status === 429) {
+    // Asked to slow down, or the service could not be reached at all: the message goes back in
+    // the queue untouched, and the rest waits for the next call.
+    if (!outcome.ok && (outcome.status === 429 || outcome.unreachable)) {
       slowed = true;
       checked(
         await c

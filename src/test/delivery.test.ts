@@ -12,6 +12,7 @@ import {
   allRows,
   manualWhatsApp,
   messagePlan,
+  networkErrorCode,
   nobodyReason,
   pageSize,
   processSend,
@@ -648,6 +649,49 @@ describe("Sending what is waiting", () => {
     });
     expect(sent).toHaveLength(1);
     expect(tables["wedding_deliveries"]?.[1]).toMatchObject({ status: "queued" });
+  });
+
+  it("tries once more, then keeps the message waiting, when the network cannot find the mail service", async () => {
+    connect();
+    const answers = [
+      new Response("error code: 1016", { status: 530 }),
+      Response.json({ id: "re_2" }),
+      new Response("error code: 1016", { status: 530 }),
+      new Response("error code: 1016", { status: 530 }),
+    ];
+    const posts = vi.fn(async () => answers.shift() ?? Response.json({ id: "re_x" }));
+    vi.stubGlobal("fetch", posts);
+    vi.spyOn(globalThis, "setTimeout").mockImplementation(((run: () => void) => {
+      run();
+      return 0;
+    }) as unknown as typeof setTimeout);
+    const tables = queued([
+      { channel: "email", destination: "a@example.com" },
+      { channel: "email", destination: "b@example.com" },
+    ]);
+    tables["wedding_contacts"]?.push({
+      id: "c9",
+      group_id: groupId,
+      channel: "email",
+      destination: "b@example.com",
+      consent_at: null,
+      opted_out: false,
+    });
+    const step = await processSend(fakeDb(tables), "s1", "https://site.example");
+    // First message: found on the second try. Second message: not found twice, left waiting, not failed.
+    expect(step).toMatchObject({ sent: 1, failed: 0, slowed: true, remaining: 1 });
+    expect(tables["wedding_deliveries"]).toMatchObject([
+      { status: "sent", provider_id: "re_2" },
+      { status: "queued" },
+    ]);
+    expect(posts).toHaveBeenCalledTimes(4);
+  });
+
+  it("recognises a network error answered in place of a service", () => {
+    expect(networkErrorCode("error code: 1016")).toBe("1016");
+    expect(networkErrorCode(" error code: 522\n")).toBe("522");
+    expect(networkErrorCode('{"message":"The domain is not verified"}')).toBe("");
+    expect(networkErrorCode("")).toBe("");
   });
 
   it("never sends the same message twice when two runs overlap", async () => {

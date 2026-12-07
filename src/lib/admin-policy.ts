@@ -1,16 +1,21 @@
-export function mayReadAdminData(role: string | null, assurance: string | undefined) {
-  return role === "admin" && assurance === "aal2";
-}
+/** The mail service's own test address: it only delivers to the owner of the mail account. */
+export const rescueSender = "onboarding@resend.dev";
 
-export function adminCodeSender(config: Record<string, unknown>, email: string): string | null {
-  if (config['access_email_enabled'] !== true) return null;
-  if (config['access_email_mode'] === "owner_test") {
-    const recipient = config['access_email_test_recipient'];
-    return typeof recipient === "string" && recipient.toLowerCase() === email.toLowerCase()
-      ? "onboarding@resend.dev" : null;
-  }
-  const sender = config['sender_email'];
-  return config['sender_verified'] === true && typeof sender === "string" ? sender : null;
+/**
+ * The addresses an administrator's sign-in code may be sent from, best first:
+ * the sending address once a test proved it, the last address a test proved
+ * (the current one may just have been changed), then the mail service's own
+ * test address. An administrator can therefore always ask for a code, whatever
+ * the sending settings are: those settings are only reachable once signed in.
+ */
+export function adminCodeSenders(config: Record<string, unknown>): string[] {
+  const address = (value: unknown) => (typeof value === "string" ? value.trim() : "");
+  const senders = [
+    config["sender_verified"] === true ? address(config["sender_email"]) : "",
+    address(config["proven_sender_email"]),
+    rescueSender,
+  ];
+  return [...new Set(senders.filter(Boolean))];
 }
 
 export function jsonText(value: unknown, language = "fr"): string {

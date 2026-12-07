@@ -11,8 +11,12 @@ export const weddingCopy = {
     description: "Saisissez l’adresse e-mail à laquelle vous avez reçu votre invitation.",
     email: "Votre adresse e-mail",
     send: "Recevoir mon code",
-    pending: "Les accès ne sont pas encore ouverts. L’envoi des codes sera disponible après la configuration de l’adresse d’expédition.",
-    unknown: "Cette adresse n’est pas reconnue. Utilisez l’adresse à laquelle vous avez reçu votre invitation.",
+    pending:
+      "Les accès ne sont pas encore ouverts. L’envoi des codes sera disponible après la configuration de l’adresse d’expédition.",
+    unknown:
+      "Cette adresse n’est pas reconnue. Utilisez l’adresse à laquelle vous avez reçu votre invitation.",
+    unavailable:
+      "L’envoi du code ne fonctionne pas pour le moment. Réessayez dans quelques minutes.",
     close: "Fermer",
     code: "Code reçu par e-mail",
     open: "Ouvrir mon invitation",
@@ -31,8 +35,11 @@ export const weddingCopy = {
     description: "Enter the email address where you received your invitation.",
     email: "Your email address",
     send: "Send me a code",
-    pending: "Guest access is not open yet. Codes will be available once the sender address is configured.",
-    unknown: "This email address is not recognised. Use the address where you received your invitation.",
+    pending:
+      "Guest access is not open yet. Codes will be available once the sender address is configured.",
+    unknown:
+      "This email address is not recognised. Use the address where you received your invitation.",
+    unavailable: "Codes cannot be sent right now. Please try again in a few minutes.",
     close: "Close",
     code: "Email code",
     open: "Open my invitation",
@@ -53,6 +60,7 @@ export const weddingCopy = {
     send: "ابعتولي الرمز",
     pending: "الدخول بعده مش مفتوح. الرموز بتصير متاحة بعد تجهيز إيميل الإرسال.",
     unknown: "هيدا الإيميل مش معروف. استعمل الإيميل يلي وصلتك عليه الدعوة.",
+    unavailable: "ما عم نقدر نبعت الرمز هلّق. جرّبوا بعد كم دقيقة.",
     close: "سكّر",
     code: "الرمز اللي وصلك بالإيميل",
     open: "افتح دعوتي",
@@ -73,6 +81,7 @@ export const weddingCopy = {
     send: "Eb3atoule el code",
     pending: "El dkhoul ba3do mesh maftou7. El codes byesiro metwefrin ba3d tajhiz email el ersel.",
     unknown: "Hayda el email mesh ma3rouf. Esta3mel el email yalli wsoltak 3leh el da3we.",
+    unavailable: "Ma 3am ne2dar neb3at el code halla2. Jarrbo ba3d kam d2i2a.",
     close: "Sakker",
     code: "El code yalli weslak bel email",
     open: "Efta7 da3wte",

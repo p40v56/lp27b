@@ -50,6 +50,11 @@ export function GuestAccess({ locale }: { locale: WeddingLocale }) {
       setMessage(copy.unknown);
       return;
     }
+    if (result.status === "unavailable") {
+      // The short reference tells whoever looks into it which part did not answer.
+      setMessage(`${copy.unavailable} (${result.ref})`);
+      return;
+    }
     setEmail(address);
     setSent(true);
     setCode("");
@@ -62,7 +67,7 @@ export function GuestAccess({ locale }: { locale: WeddingLocale }) {
     try {
       await request();
     } catch {
-      setMessage(copy.pending);
+      setMessage(copy.unavailable);
     } finally {
       setBusy(false);
     }
@@ -103,7 +108,10 @@ export function GuestAccess({ locale }: { locale: WeddingLocale }) {
         await enter();
       }
     } catch (e) {
-      setMessage(e instanceof Error ? e.message : copy.pending);
+      // Only the two messages written for the guest are shown as they are; anything else is a
+      // fault behind the site, told in the guest's language and without its technical text.
+      const known = e instanceof Error && [copy.wrongPassword, copy.invalid].includes(e.message);
+      setMessage(known ? e.message : copy.unavailable);
     } finally {
       setBusy(false);
     }

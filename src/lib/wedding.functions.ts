@@ -7,7 +7,7 @@ import { isWeddingDay, mealCountLimit, mealNameLimit, readSettings, templateLang
 import { isProgrammeFile, momentAddressLimit, momentBodyLimit, momentTitleLimit, programmeImageLimit, programmeLimit, readProgramme, sortProgramme, validEventId, validMomentId, validMomentImage, validMomentTime } from './programme';
 import { plainText } from './rich-text';
 import { composeMail, mailLink, siteOrigin } from './mail';
-import { allRows, checked, deliverEmail, deliverWhatsApp, emailBlock, issuePersonalToken, messagePlan, processSend, recipientAccount, required, senderLine, sendingStatus, whatsappBlock, whatsappConnected, type Client } from './sending';
+import { allRows, checked, deliverEmail, networkErrorCode, deliverWhatsApp, emailBlock, issuePersonalToken, messagePlan, processSend, recipientAccount, required, senderLine, sendingStatus, whatsappBlock, whatsappConnected, type Client } from './sending';
 import { dressImageLimit, isSiteFile, pageTextLimit, placeLimit, readDressCode, readTravel, shortTextLimit, stayLimit, validDressImage, validPageId, validStanding, validTravelImage, validWebsite } from './site-pages';
 import { invitationInput, recipientIdentityChanged } from './invitation-input';
 import { guestContactInput } from './guest-contact-input';
@@ -186,7 +186,7 @@ export const createGuestInvitation = createServerFn({method:'POST'}).middleware(
 const textMap=z.partialRecord(locales,z.string().max(20000));
 const dateOrEmpty=z.string().refine(v=>v===''||!!validDate(v),'Date invalide.');
 const shortMap=z.partialRecord(locales,z.string().max(shortTextLimit)), richMap=z.partialRecord(locales,z.string().max(pageTextLimit));
-const settingKeys={coupleNames:'couple_names',weddingDate:'wedding_date',weddingVenue:'wedding_venue',weddingTimeZone:'wedding_time_zone',rsvpDeadline:'rsvp_deadline',songCutoff:'song_cutoff',mealOptions:'meal_options',songRequired:'song_required',rsvpOpen:'rsvp_enabled',seatingPublished:'seating_published',seatingDate:'seating_date',weddingDayMode:'wedding_day_mode',defaultLanguage:'default_language',senderEmail:'sender_email',senderName:'sender_name',sendingEnabled:'sending_enabled',accessEmailEnabled:'access_email_enabled',whatsappTemplate:'whatsapp_template',whatsappLanguages:'whatsapp_languages',whatsappEnabled:'whatsapp_enabled'} as const;
+const settingKeys={coupleNames:'couple_names',weddingDate:'wedding_date',weddingVenue:'wedding_venue',weddingTimeZone:'wedding_time_zone',rsvpDeadline:'rsvp_deadline',songCutoff:'song_cutoff',mealOptions:'meal_options',songRequired:'song_required',rsvpOpen:'rsvp_enabled',seatingPublished:'seating_published',seatingDate:'seating_date',weddingDayMode:'wedding_day_mode',defaultLanguage:'default_language',senderEmail:'sender_email',senderName:'sender_name',sendingEnabled:'sending_enabled',accessEmailEnabled:'access_email_enabled',whatsappTemplate:'whatsapp_template',whatsappLanguages:'whatsapp_languages',whatsappEnabled:'whatsapp_enabled',adminTwoStep:'admin_two_step'} as const;
 const manageSchema = z.discriminatedUnion('kind',[
     z.object({kind:z.literal('group'),id:uuid.optional(),name:z.string().trim().min(1).max(200),locale:locales,slots:z.number().int().min(0).max(10)}),
     z.object({kind:z.literal('guest'),id:uuid.optional(),groupId:uuid,name:z.string().trim().min(1).max(200),events:z.array(uuid)}),
@@ -201,7 +201,7 @@ const manageSchema = z.discriminatedUnion('kind',[
     z.object({kind:z.literal('photo'),id:uuid,state:z.enum(['approved','rejected','awaiting'])}),
     z.object({kind:z.literal('publishEvent'),id:uuid,published:z.boolean()}),
     // Only the keys present are changed; every other setting is left as it is.
-    z.object({kind:z.literal('settings'),values:z.object({coupleNames:z.string().trim().max(120),weddingDate:dateOrEmpty,weddingVenue:z.string().trim().max(300),weddingTimeZone:z.string().max(80).refine(v=>!!validTimeZone(v),'Fuseau horaire invalide.'),rsvpDeadline:dateOrEmpty,songCutoff:z.string().max(40).regex(/^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,3})?(Z|[+-]\d{2}:\d{2}))?$/),mealOptions:z.array(z.string().trim().min(1).max(mealNameLimit)).max(mealCountLimit),songRequired:z.boolean(),rsvpOpen:z.boolean(),seatingPublished:z.boolean(),seatingDate:z.string().max(100),weddingDayMode:z.enum(['auto','on','off']),defaultLanguage:locales,senderEmail:z.string().trim().toLowerCase().max(200).refine(v=>v===''||/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v),'Adresse d’expédition invalide.'),senderName:z.string().trim().max(80).regex(/^[^<>"\r\n]*$/,'Le nom d’expéditeur ne peut pas contenir < > ou des guillemets.'),sendingEnabled:z.boolean(),accessEmailEnabled:z.boolean(),whatsappTemplate:z.string().trim().max(512).refine(v=>v===''||!!validTemplateName(v),'Le nom du modèle ne contient que des minuscules, des chiffres et des tirets bas.'),whatsappLanguages:z.record(locales,z.string().trim().max(10).refine(v=>v===''||!!validTemplateLanguage(v),'Code de langue invalide (exemples : fr, en_US, ar).')),whatsappEnabled:z.boolean()}).partial()}),
+    z.object({kind:z.literal('settings'),values:z.object({coupleNames:z.string().trim().max(120),weddingDate:dateOrEmpty,weddingVenue:z.string().trim().max(300),weddingTimeZone:z.string().max(80).refine(v=>!!validTimeZone(v),'Fuseau horaire invalide.'),rsvpDeadline:dateOrEmpty,songCutoff:z.string().max(40).regex(/^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,3})?(Z|[+-]\d{2}:\d{2}))?$/),mealOptions:z.array(z.string().trim().min(1).max(mealNameLimit)).max(mealCountLimit),songRequired:z.boolean(),rsvpOpen:z.boolean(),seatingPublished:z.boolean(),seatingDate:z.string().max(100),weddingDayMode:z.enum(['auto','on','off']),defaultLanguage:locales,senderEmail:z.string().trim().toLowerCase().max(200).refine(v=>v===''||/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v),'Adresse d’expédition invalide.'),senderName:z.string().trim().max(80).regex(/^[^<>"\r\n]*$/,'Le nom d’expéditeur ne peut pas contenir < > ou des guillemets.'),sendingEnabled:z.boolean(),accessEmailEnabled:z.boolean(),whatsappTemplate:z.string().trim().max(512).refine(v=>v===''||!!validTemplateName(v),'Le nom du modèle ne contient que des minuscules, des chiffres et des tirets bas.'),whatsappLanguages:z.record(locales,z.string().trim().max(10).refine(v=>v===''||!!validTemplateLanguage(v),'Code de langue invalide (exemples : fr, en_US, ar).')),whatsappEnabled:z.boolean(),adminTwoStep:z.boolean()}).partial()}),
     z.object({kind:z.literal('event'),id:uuid.optional(),name:textMap,venue:textMap,startsLocal:z.string().max(16),timeZone:z.string().min(1).max(80),published:z.boolean()}),
     z.object({kind:z.literal('deleteGuest'),id:uuid}),
     // "Travel and stay": the places of the day and where to sleep. Saved whole, every field optional.
@@ -288,6 +288,8 @@ export const manageWedding = createServerFn({method:'POST'}).middleware([require
       const before=readSettings(current);
       if((data.values.whatsappTemplate!==undefined&&data.values.whatsappTemplate!==before.whatsappTemplate)||(data.values.whatsappLanguages!==undefined&&JSON.stringify(readSettings({whatsapp_languages:data.values.whatsappLanguages}).whatsappLanguages)!==JSON.stringify(before.whatsappLanguages))) { changes['whatsapp_verified']=false; changes['whatsapp_enabled']=false; }
       if(data.values.whatsappEnabled&&!(before.whatsappVerified&&changes['whatsapp_verified']!==false)) throw new Error('Envoyez d’abord un message WhatsApp de test réussi.');
+      // Giving up the second sign-in step is only accepted from a session that passed it.
+      if(data.values.adminTwoStep===false&&before.adminTwoStep&&context.claims['aal']!=='aal2') throw new Error('Désactiver la seconde vérification demande une session qui l’a passée.');
       // The older manual switch stays in step for anything that still reads it.
       if(data.values.weddingDayMode) changes['wedding_day']=data.values.weddingDayMode==='on';
       checked(await c.from('wedding_settings').update({values:{...obj,...changes}}).eq('id',true));
@@ -465,7 +467,7 @@ export const sendTestEmail = createServerFn({method:'POST'}).middleware([require
    const mail=composeMail({kind:'announcement',subject:'E-mail de test du site du mariage',body:'Ceci est un e-mail de test.\n\nS’il vous parvient, l’adresse d’expédition fonctionne : vous pouvez activer les envois aux invités.',locale:'fr',link:mailLink('announcement',siteOrigin(data.origin)),coupleNames:config.coupleNames});
    const outcome=await deliverEmail({from:senderLine(config),to,...mail});
    if(!outcome.ok) throw new Error(outcome.error);
-   checked(await c.from('wedding_settings').update({values:{...valuesObject(current),sender_verified:true,site_origin:siteOrigin(data.origin)}}).eq('id',true));
+   checked(await c.from('wedding_settings').update({values:{...valuesObject(current),sender_verified:true,proven_sender_email:config.senderEmail,site_origin:siteOrigin(data.origin)}}).eq('id',true));
    return {to};
  });
 
@@ -586,20 +588,33 @@ export const requestGuestCode=createServerFn({method:'POST'})
  .inputValidator((input:unknown)=>z.object({email:z.string().email()}).parse(input))
  .handler(async({data})=>{
    const {supabaseAdmin}=await import('@/integrations/supabase/client.server');
-   const settings=required(checked(await supabaseAdmin.from('wedding_settings').select('values').single())).values;
+   // What a visitor learns when something behind the site does not answer: that it did not work, and a
+   // short reference (which part, and the network's error code if any) to pass on. The detail stays in the server's log.
+   const unavailable=(part:string,detail:string|undefined)=>{console.error(`Guest code [${part}]: ${detail??'no answer'}`);return {status:'unavailable' as const,ref:[part,networkErrorCode(detail??'')].filter(Boolean).join(' ')};};
+   const readSaved=()=>supabaseAdmin.from('wedding_settings').select('values').single();
+   let saved=await readSaved();
+   // The network did not find the database: one more try before giving up.
+   if(saved.error&&networkErrorCode(saved.error.message)) saved=await readSaved();
+   if(saved.error) return unavailable('base',saved.error.message);
+   const settings=saved.data.values;
    const config=settings&&typeof settings==='object'&&!Array.isArray(settings)?settings:{};
    if(config['sender_verified']!==true || config['access_email_enabled']!==true || typeof config['sender_email']!=='string') return {status:'setup_required' as const};
-   const recipient=checked(await supabaseAdmin.from('invitation_recipients').select('id,user_id,sign_in_email').eq('sign_in_email',data.email.toLowerCase()).is('revoked_at',null).maybeSingle());
+   if(!process.env['LOVABLE_API_KEY'] || !process.env['RESEND_API_KEY']) return {status:'setup_required' as const};
+   const found=await supabaseAdmin.from('invitation_recipients').select('id,user_id,sign_in_email').eq('sign_in_email',data.email.toLowerCase()).is('revoked_at',null).maybeSingle();
+   if(found.error) return unavailable('base',found.error.message);
+   const recipient=found.data;
    if(!recipient) return {status:'unknown' as const};
    // An invited address whose personal link was never issued has no sign-in account yet: it gets one now,
    // so the code works for every invited address and not only for those already sent a link.
-   if(!recipient.user_id) checked(await supabaseAdmin.from('invitation_recipients').update({user_id:await recipientAccount(recipient)}).eq('id',recipient.id).is('user_id',null));
+   if(!recipient.user_id) {
+     try { checked(await supabaseAdmin.from('invitation_recipients').update({user_id:await recipientAccount(recipient)}).eq('id',recipient.id).is('user_id',null)); }
+     catch(error) { return unavailable('compte',error instanceof Error?error.message:undefined); }
+   }
    const generated=await supabaseAdmin.auth.admin.generateLink({type:'magiclink',email:recipient.sign_in_email});
-   if(generated.error || !generated.data.properties?.email_otp) throw new Error('Envoi indisponible.');
-   const key=process.env['LOVABLE_API_KEY'],connection=process.env['RESEND_API_KEY'];
-   if(!key || !connection) return {status:'setup_required' as const};
-   const result=await fetch('https://connector-gateway.lovable.dev/resend/emails',{method:'POST',headers:{'Content-Type':'application/json',Authorization:`Bearer ${key}`,'X-Connection-Api-Key':connection},body:JSON.stringify({from:config['sender_email'],to:[recipient.sign_in_email],subject:'Votre code d’accès · Your access code',text:`Votre code d’accès à l’invitation : ${generated.data.properties.email_otp}\n\nYour invitation access code: ${generated.data.properties.email_otp}\n\nCe code expire bientôt. This code expires soon.`})});
-   // The mail service's own answer stays in the server's log: a visitor only learns that it did not work.
-   if(!result.ok){const body=await result.text();console.error(`Resend [${result.status}]: ${body}`);throw new Error('Envoi indisponible.');}
+   const code=generated.data.properties?.email_otp;
+   if(generated.error || !code) return unavailable('code',generated.error?.message);
+   const text=`Votre code d’accès à l’invitation : ${code}\n\nYour invitation access code: ${code}\n\nCe code expire bientôt. This code expires soon.`;
+   const outcome=await deliverEmail({from:senderLine(readSettings(settings)),to:recipient.sign_in_email,subject:'Votre code d’accès · Your access code',text,html:`<p>Votre code d’accès à l’invitation : <strong>${code}</strong></p><p>Your invitation access code: <strong>${code}</strong></p><p>Ce code expire bientôt. This code expires soon.</p>`});
+   if(!outcome.ok) return unavailable('e-mail',outcome.unreachable?`error code: ${outcome.network??''}`:outcome.error);
    return {status:'sent' as const};
  });

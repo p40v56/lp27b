@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { Plus, Save, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -213,6 +214,50 @@ export function SettingsManager({
           Enregistrer les réglages
         </Button>
       </form>
+      <AdminSignIn data={data} act={act} busy={busy} />
     </section>
+  );
+}
+
+/**
+ * Whether administrators confirm their sign-in with a second step. Applied at
+ * once, not with the form: switching it off is asked twice, because the
+ * e-mail code then becomes the only thing between a stranger and the guests'
+ * details.
+ */
+function AdminSignIn({ data, act, busy }: { data: ManagementData; act: Act; busy: boolean }) {
+  const cache = useQueryClient();
+  const twoStep = readSettings(data.settings).adminTwoStep;
+  async function change(required: boolean) {
+    if (
+      !required &&
+      !window.confirm(
+        "Désactiver la seconde vérification ? Le code reçu par e-mail suffira alors pour ouvrir l’administration et les coordonnées des invités.",
+      )
+    )
+      return;
+    if (await act({ kind: "settings", values: { adminTwoStep: required } }))
+      // The portal asks again whether this session may stay: switched on, it shows the second step.
+      await cache.invalidateQueries({ queryKey: ["admin-identity"] });
+  }
+  return (
+    <div className="mt-12 border-t pt-10">
+      <h3 className="mb-5 font-display text-2xl">Connexion des administrateurs</h3>
+      <label className="flex items-start gap-3 text-sm">
+        <Checkbox
+          className="mt-0.5"
+          checked={twoStep}
+          disabled={busy}
+          onCheckedChange={(v) => void change(v === true)}
+        />
+        <span>
+          Demander une seconde vérification à la connexion
+          <span className="block text-xs text-muted-foreground">
+            Coché : après le code reçu par e-mail, un code d’une application d’authentification est
+            demandé. Décoché : le code reçu par e-mail suffit.
+          </span>
+        </span>
+      </label>
+    </div>
   );
 }

@@ -1,15 +1,18 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
-import { adminCodeSender, mayReadAdminData } from "@/lib/admin-policy";
-import { allRows } from "@/lib/sending";
+import { adminCodeSenders } from "@/lib/admin-policy";
+import { allRows, deliverEmail, networkErrorCode } from "@/lib/sending";
 
 export const adminIdentity = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
     const { data, error } = await context.supabase.from("user_roles").select("role,admin_slot").eq("user_id", context.userId).maybeSingle();
     if (error || !data || data.role !== "admin") throw new Error("Cet accès n’est pas administrateur.");
-    return { slot: data.admin_slot, needsMfa: !mayReadAdminData(data.role, context.claims['aal']), email: typeof context.claims['email'] === "string" ? context.claims['email'] : "" };
+    // The database decides whether this session may read private data: with the second step
+    // required it says yes only after that step, with the second step switched off it says yes at once.
+    const allowed = await context.supabase.rpc("wedding_is_admin");
+    return { slot: data.admin_slot, needsMfa: allowed.data !== true, email: typeof context.claims['email'] === "string" ? context.claims['email'] : "" };
   });
 
 export const adminOverview = createServerFn({ method: "POST" })
@@ -56,19 +59,27 @@ export const saveAdminEvent = createServerFn({ method: "POST" })
 // This public action sends only hosted Auth-generated codes to existing administrator accounts.
 // Owner tests use Resend's restricted sender without claiming the wedding domain is verified.
 // It never creates users, grants roles, or returns a code to the browser.
+// What an administrator is told when a code cannot leave: which part does not answer, and the
+// network's error code when there is one. Nothing private: this page is shown before sign-in.
+function codeFault(part: string, detail: string | undefined) {
+  console.error(`Admin code [${part}]: ${detail ?? "no answer"}`);
+  const network = networkErrorCode(detail ?? "");
+  return new Error(`Envoi du code impossible : ${part} ne répond pas${network ? ` (erreur réseau ${network})` : ""}. Réessayez dans quelques minutes.`);
+}
+
 export const requestAdminCode = createServerFn({ method: "POST" })
   .inputValidator((input: unknown) => z.object({ email: z.string().email().max(254) }).parse(input))
   .handler(async ({ data }) => {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const { data: settings } = await supabaseAdmin.from("wedding_settings").select("values").single();
-    const config = settings?.values && typeof settings.values === "object" && !Array.isArray(settings.values) ? settings.values : {};
-    const sender = adminCodeSender(config, data.email);
-    if (!sender) return { status: "setup_required" as const };
-    const connectionKey = process.env['RESEND_API_KEY'];
-    const gatewayKey = process.env['LOVABLE_API_KEY'];
-    if (!connectionKey || !gatewayKey) return { status: "setup_required" as const };
+    const readSettings = () => supabaseAdmin.from("wedding_settings").select("values").single();
+    let settings = await readSettings();
+    // The network did not find the database: one more try before giving up.
+    if (settings.error && networkErrorCode(settings.error.message)) settings = await readSettings();
+    if (settings.error) throw codeFault("la base de données", settings.error.message);
+    const config = settings.data.values && typeof settings.data.values === "object" && !Array.isArray(settings.data.values) ? settings.data.values : {};
+    if (!process.env['RESEND_API_KEY'] || !process.env['LOVABLE_API_KEY']) return { status: "setup_required" as const };
     const { data: roles, error } = await supabaseAdmin.from("user_roles").select("user_id");
-    if (error) throw new Error(error.message);
+    if (error) throw codeFault("la base de données", error.message);
     let recipient: string | undefined;
     for (const role of roles ?? []) {
       const { data: account } = await supabaseAdmin.auth.admin.getUserById(role.user_id);
@@ -76,16 +87,17 @@ export const requestAdminCode = createServerFn({ method: "POST" })
     }
     if (!recipient) return { status: "sent" as const };
     const { data: link, error: linkError } = await supabaseAdmin.auth.admin.generateLink({ type: "magiclink", email: recipient });
-    if (linkError || !link.properties?.email_otp) throw new Error("Le code n’a pas pu être préparé.");
-    const response = await fetch("https://connector-gateway.lovable.dev/resend/emails", {
-      method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${gatewayKey}`, "X-Connection-Api-Key": connectionKey },
-      body: JSON.stringify({ from: sender, to: [recipient], subject: "Votre code d’accès administrateur", text: `Votre code de connexion : ${link.properties.email_otp}. Ne le partagez pas. La seconde vérification restera obligatoire.` }),
-    });
-    if (!response.ok) {
-      const body = await response.text();
-      // The mail service's own answer stays in the server's log.
-      console.error(`Resend [${response.status}]: ${body}`);
-      throw new Error("Le code n’a pas pu être envoyé.");
+    if (linkError || !link.properties?.email_otp) throw codeFault("le service de connexion", linkError?.message);
+    const text = `Votre code de connexion : ${link.properties.email_otp}. Ne le partagez pas.`;
+    let refusal = "";
+    // Tried from each allowed address in turn: a sending address that was just changed, or a
+    // domain no longer verified, must never lock the administrators out.
+    for (const from of adminCodeSenders(config)) {
+      const outcome = await deliverEmail({ from, to: recipient, subject: "Votre code d’accès administrateur", text, html: `<p>${text}</p>` });
+      if (outcome.ok) return { status: "sent" as const };
+      if (outcome.unreachable) throw codeFault("le service d’e-mail", `error code: ${outcome.network ?? ""}`);
+      refusal = outcome.error;
     }
-    return { status: "sent" as const };
+    console.error(`Admin code [mail]: ${refusal}`);
+    throw new Error("Envoi du code impossible : le service d’e-mail a refusé le message. Vérifiez le domaine d’expédition chez le service d’e-mail.");
   });

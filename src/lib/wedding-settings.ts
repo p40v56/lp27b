@@ -39,6 +39,11 @@ export type WeddingSettings = {
   whatsappVerified: boolean;
   /** WhatsApp messages leave on their own; off, an administrator writes them by hand. */
   whatsappEnabled: boolean;
+  /**
+   * Administrators confirm their sign-in with a second step (a code from an
+   * authenticator app). On unless it was switched off on purpose.
+   */
+  adminTwoStep: boolean;
 };
 
 /** A template name as WhatsApp accepts it: lower-case letters, digits and underscores. */
@@ -153,6 +158,7 @@ export function readSettings(values: unknown): WeddingSettings {
     whatsappLanguages: templateLanguages(source["whatsapp_languages"]),
     whatsappVerified: source["whatsapp_verified"] === true,
     whatsappEnabled: source["whatsapp_enabled"] === true,
+    adminTwoStep: source["admin_two_step"] !== false,
   };
 }
 
