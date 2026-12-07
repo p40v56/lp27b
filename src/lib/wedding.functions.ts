@@ -96,8 +96,11 @@ export const guestInvitation = createServerFn({method:'POST'}).middleware([requi
     const {supabaseAdmin}=await import('@/integrations/supabase/client.server');
     const settings=required(checked(await supabaseAdmin.from('wedding_settings').select('values').single()));
     const config=readSettings(settings.values);
-    const art=checked(await supabaseAdmin.storage.from('wedding-private').createSignedUrl('invitation/chateau.webp',3600));
-    const postcardUrl=art?.signedUrl?.replace(process.env['SUPABASE_URL']??'',import.meta.env['VITE_SUPABASE_URL']??'')??'';
+    // The card's illustration is a file of the private storage. Without it the card is shown without
+    // its picture: a missing file must never keep a guest out of their invitation.
+    const art=await supabaseAdmin.storage.from('wedding-private').createSignedUrl('invitation/chateau.webp',3600);
+    if(art.error) console.error(`Invitation illustration: ${art.error.message}`);
+    const postcardUrl=art.data?.signedUrl?.replace(process.env['SUPABASE_URL']??'',import.meta.env['VITE_SUPABASE_URL']??'')??'';
     // Names, date, venue and deadline are private: they are read here, after the
     // invitation check, and never placed in public pages or the code bundle.
     // The programme is private too. Hidden moments stay with the administrators.
