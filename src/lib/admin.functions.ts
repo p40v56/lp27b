@@ -2,6 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { adminCodeSender, mayReadAdminData } from "@/lib/admin-policy";
+import { allRows } from "@/lib/sending";
 
 export const adminIdentity = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
@@ -25,11 +26,12 @@ export const adminOverview = createServerFn({ method: "POST" })
       context.supabase.from("user_roles").select("admin_slot,role").eq("user_id", context.userId),
       context.supabase.from("wedding_audit_log").select("record_type,recorded_at,actor_user_id").order("recorded_at", { ascending: false }).limit(10),
       // For the headline figures: who answered, and the additional places granted.
-      context.supabase.from("wedding_responses").select("guest_id,event_id,attending"),
+      // Read page by page: a single call stops at a thousand answers without saying so.
+      allRows((from, to) => context.supabase.from("wedding_responses").select("guest_id,event_id,attending").order("id").range(from, to)),
       context.supabase.from("wedding_plus_ones").select("state,guest_id"),
     ]);
-    for (const result of [groups, guests, events, settings, roles, audit, responses, slots]) if (result.error) throw new Error(result.error.message);
-    return { groups: groups.data ?? [], guests: guests.data ?? [], events: events.data ?? [], settings: settings.data?.values ?? {}, roles: roles.data ?? [], audit: audit.data ?? [], responses: responses.data ?? [], slots: slots.data ?? [], services: {
+    for (const result of [groups, guests, events, settings, roles, audit, slots]) if (result.error) throw new Error(result.error.message);
+    return { groups: groups.data ?? [], guests: guests.data ?? [], events: events.data ?? [], settings: settings.data?.values ?? {}, roles: roles.data ?? [], audit: audit.data ?? [], responses, slots: slots.data ?? [], services: {
       resendConnected: Boolean(process.env['RESEND_API_KEY'] && process.env['LOVABLE_API_KEY']),
       spotifyConnected: Boolean(process.env['SPOTIFY_CLIENT_ID'] && process.env['SPOTIFY_CLIENT_SECRET']),
     } };
@@ -81,8 +83,9 @@ export const requestAdminCode = createServerFn({ method: "POST" })
     });
     if (!response.ok) {
       const body = await response.text();
+      // The mail service's own answer stays in the server's log.
       console.error(`Resend [${response.status}]: ${body}`);
-      throw new Error(`Resend [${response.status}]: ${body}`);
+      throw new Error("Le code n’a pas pu être envoyé.");
     }
     return { status: "sent" as const };
   });

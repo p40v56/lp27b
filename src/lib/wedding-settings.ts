@@ -206,9 +206,12 @@ const lebaneseMonths = [
   "kanoun el awal",
 ];
 
-/** Writes a stored YYYY-MM-DD date the way each language reads it. */
 const lebaneseWeekdays = ["el Ahad", "el Tanein", "el Talata", "el Arbaa", "el Khamis", "el Jemaa", "el Sabt"];
 
+/**
+ * Writes a stored YYYY-MM-DD date the way each language reads it.
+ * withWeekday: the day of the week comes first, as on the invitation card.
+ */
 export function formatWeddingDate(date: string, language: WeddingLocale, withWeekday = false) {
   if (!validDate(date)) return "";
   const [year = 0, month = 1, day = 1] = date.split("-").map(Number);

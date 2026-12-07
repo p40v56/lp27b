@@ -23,6 +23,27 @@ export function required<T>(value: T): NonNullable<T> {
   if (value === null || value === undefined) throw new Error("Enregistrement indisponible.");
   return value;
 }
+/** How many rows the database hands over in one call; a longer list is cut there without a word. */
+export const pageSize = 1000;
+
+/**
+ * Reads every row of a list, one page after the other. `page` must ask for the
+ * rows in a fixed order and for the range it is given.
+ */
+export async function allRows<T>(
+  page: (
+    from: number,
+    to: number,
+  ) => PromiseLike<{ data: T[] | null; error: { message: string } | null }>,
+): Promise<T[]> {
+  const rows: T[] = [];
+  for (let from = 0; ; from += pageSize) {
+    const part = checked(await page(from, from + pageSize - 1)) ?? [];
+    rows.push(...part);
+    if (part.length < pageSize) return rows;
+  }
+}
+
 const locale = (value: unknown): WeddingLocale | undefined =>
   value === "fr" || value === "en" || value === "ar" || value === "ar-Latn" ? value : undefined;
 
@@ -60,11 +81,17 @@ export async function messagePlan(c: Client, data: MessageInput, whatsappAuto: b
   if (data.kind === "reminder") {
     const [guests, eligibility, responses, slots, events] = await Promise.all([
       c.from("wedding_guests").select("id,name,group_id").in("group_id", data.groups),
-      c.from("event_eligibility").select("*"),
-      c
-        .from("wedding_responses")
-        .select("guest_id,event_id,attending,group_id")
-        .in("group_id", data.groups),
+      allRows((from, to) =>
+        c.from("event_eligibility").select("*").order("guest_id").order("event_id").range(from, to),
+      ),
+      allRows((from, to) =>
+        c
+          .from("wedding_responses")
+          .select("guest_id,event_id,attending,group_id")
+          .in("group_id", data.groups)
+          .order("id")
+          .range(from, to),
+      ),
       c.from("wedding_plus_ones").select("group_id,state,guest_id").in("group_id", data.groups),
       c.from("wedding_events").select("id,name").eq("published", true),
     ]);
@@ -78,11 +105,11 @@ export async function messagePlan(c: Client, data: MessageInput, whatsappAuto: b
           g.group_id === groupId &&
           !groupSlots.some((s) => s.guest_id === g.id && s.state === "declined"),
       );
-      const eligible = (checked(eligibility) ?? []).filter(
+      const eligible = eligibility.filter(
         (e) =>
           members.some((g) => g.id === e.guest_id) && allEvents.some((v) => v.id === e.event_id),
       );
-      const replies = (checked(responses) ?? []).filter((r) => r.group_id === groupId);
+      const replies = responses.filter((r) => r.group_id === groupId);
       if (groupState(eligible, replies, groupSlots) === "complete") continue;
       const open = missingReplies(eligible, replies, groupSlots);
       const lines = open.unanswered.map(
@@ -333,6 +360,45 @@ export const senderLine = (config: Settings) =>
   `${config.senderName || config.coupleNames.replace(/[<>"\r\n]/g, "") || "Mariage"} <${config.senderEmail}>`;
 
 /**
+ * The sign-in account behind a recipient's address, created the first time it is needed.
+ * An account that no longer carries the recipient's address is refused: the address was
+ * changed, and the recipient must be saved again before anything is issued.
+ */
+export async function recipientAccount(recipient: {
+  user_id: string | null;
+  sign_in_email: string;
+}) {
+  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  if (recipient.user_id) {
+    const account = await supabaseAdmin.auth.admin.getUserById(recipient.user_id);
+    if (
+      account.error ||
+      !account.data.user ||
+      recipientIdentityChanged(account.data.user.email ?? "", recipient.sign_in_email)
+    )
+      throw new Error("L’adresse de cet accès a changé. Enregistrez à nouveau le destinataire.");
+    return recipient.user_id;
+  }
+  const created = await supabaseAdmin.auth.admin.createUser({
+    email: recipient.sign_in_email,
+    email_confirm: false,
+  });
+  let userId = created.data.user?.id ?? null;
+  // The address may already have an account from an earlier invitation: find it.
+  for (let page = 1; !userId; page++) {
+    const accounts = await supabaseAdmin.auth.admin.listUsers({ page, perPage: 100 });
+    if (accounts.error) throw new Error("Impossible de préparer cet accès.");
+    userId =
+      accounts.data.users.find(
+        (user) => user.email?.toLowerCase() === recipient.sign_in_email.toLowerCase(),
+      )?.id ?? null;
+    if (accounts.data.users.length < 100) break;
+  }
+  if (!userId) throw new Error("Impossible de préparer cet accès.");
+  return userId;
+}
+
+/**
  * Gives a recipient a new personal link. The link issued before stops working, and
  * sessions opened with it are closed: there is only ever one valid link per recipient.
  */
@@ -340,36 +406,7 @@ export async function issuePersonalToken(client: Client, recipientId: string) {
   const recipient = required(
     checked(await client.from("invitation_recipients").select("*").eq("id", recipientId).single()),
   );
-  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-  let userId = recipient.user_id;
-  if (userId) {
-    const account = await supabaseAdmin.auth.admin.getUserById(userId);
-    if (
-      account.error ||
-      !account.data.user ||
-      recipientIdentityChanged(account.data.user.email ?? "", recipient.sign_in_email)
-    )
-      throw new Error("L’adresse de cet accès a changé. Enregistrez à nouveau le destinataire.");
-  }
-  if (!userId) {
-    const created = await supabaseAdmin.auth.admin.createUser({
-      email: recipient.sign_in_email,
-      email_confirm: false,
-    });
-    userId = created.data.user?.id ?? null;
-    if (!userId) {
-      for (let page = 1; !userId; page++) {
-        const accounts = await supabaseAdmin.auth.admin.listUsers({ page, perPage: 100 });
-        if (accounts.error) throw new Error("Impossible de préparer cet accès.");
-        userId =
-          accounts.data.users.find(
-            (user) => user.email?.toLowerCase() === recipient.sign_in_email.toLowerCase(),
-          )?.id ?? null;
-        if (accounts.data.users.length < 100) break;
-      }
-    }
-    if (!userId) throw new Error("Impossible de préparer cet accès.");
-  }
+  const userId = await recipientAccount(recipient);
   const hex = (bytes: Uint8Array) =>
     Array.from(bytes, (n) => n.toString(16).padStart(2, "0")).join("");
   const token = hex(crypto.getRandomValues(new Uint8Array(32)));
@@ -614,55 +651,56 @@ export async function runDueSends(c: Client, requestOrigin: string, limit = send
         .not("scheduled_at", "is", null)
         .lte("scheduled_at", new Date().toISOString())
         .order("scheduled_at")
-        .limit(50),
+        .limit(20),
     ) ?? [];
-  const started = due.length
-    ? (checked(
-        await c
-          .from("wedding_deliveries")
-          .select("send_id")
-          .in(
-            "send_id",
-            due.map((send) => send.id),
-          ),
-      ) ?? [])
-    : [];
   let planned = 0;
-  for (const send of due.filter((row) => !started.some((d) => d.send_id === row.id))) {
-    const destinations = await messagePlan(
-      c,
-      {
-        groups: send.group_ids,
-        subject: send.subject,
-        body: send.body,
-        channels: send.channels.filter(
-          (channel): channel is "email" | "whatsapp" =>
-            channel === "email" || channel === "whatsapp",
-        ),
-        kind: send.kind as MailKind,
-      },
-      !whatsappBlock(settings),
-    );
-    const rows = destinations.length
-      ? destinations.map((d) => ({
-          channel: d.channel,
-          destination: d.destination,
-          reason: d.reason,
-          status: d.status,
-          send_id: send.id,
-        }))
-      : [
-          {
-            channel: "email",
-            destination: "—",
-            reason: nobodyReason,
-            status: "skipped" as const,
+  for (const send of due) {
+    const started = async () =>
+      (
+        checked(await c.from("wedding_deliveries").select("id").eq("send_id", send.id).limit(1)) ??
+        []
+      ).length > 0;
+    if (!(await started())) {
+      const destinations = await messagePlan(
+        c,
+        {
+          groups: send.group_ids,
+          subject: send.subject,
+          body: send.body,
+          channels: send.channels.filter(
+            (channel): channel is "email" | "whatsapp" =>
+              channel === "email" || channel === "whatsapp",
+          ),
+          kind: send.kind as MailKind,
+        },
+        !whatsappBlock(settings),
+      );
+      const rows = destinations.length
+        ? destinations.map((d) => ({
+            channel: d.channel,
+            destination: d.destination,
+            reason: d.reason,
+            status: d.status,
             send_id: send.id,
-          },
-        ];
-    // Two runs at the same moment cannot both write the list: the second is refused as a duplicate.
-    const written = await c.from("wedding_deliveries").insert(rows);
-    if (!written.error) planned++;
+          }))
+        : [
+            {
+              channel: "email",
+              destination: "—",
+              reason: nobodyReason,
+              status: "skipped" as const,
+              send_id: send.id,
+            },
+          ];
+      // Two runs at the same moment cannot both write the list: the second is refused as a duplicate.
+      const written = await c.from("wedding_deliveries").insert(rows);
+      if (!written.error) planned++;
+      // Not written, and not by another run either: left as it is, to be tried again on the next run.
+      else if (!(await started())) continue;
+    }
+    // Its recipients are now fixed: it stops being a programmed message, so no later run can
+    // work them out a second time and write to people who were not concerned on the day.
+    checked(await c.from("wedding_sends").update({ scheduled_at: null }).eq("id", send.id));
   }
   const waiting =
     checked(

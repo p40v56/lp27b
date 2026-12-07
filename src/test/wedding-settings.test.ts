@@ -63,7 +63,9 @@ describe("Wedding-day mode", () => {
 
 describe("Dates as each language reads them", () => {
   it("writes the stored date in French, English and both Lebanese scripts", () => {
-    expect(formatWeddingDate("2027-06-24", "fr", true)).toBe("Jeudi 24 Juin 2027");
+    expect(formatWeddingDate("2030-06-24", "fr", true)).toBe("Lundi 24 Juin 2030");
+    expect(formatWeddingDate("2030-06-24", "en", true)).toBe("Monday, 24 June 2030");
+    expect(formatWeddingDate("2030-06-24", "ar-Latn", true)).toBe("el Tanein 24 7zayran 2030");
     expect(formatWeddingDate("2030-06-24", "fr")).toBe("24 juin 2030");
     expect(formatWeddingDate("2030-06-24", "en")).toBe("24 June 2030");
     expect(formatWeddingDate("2030-06-24", "ar")).toBe("٢٤ حزيران ٢٠٣٠");

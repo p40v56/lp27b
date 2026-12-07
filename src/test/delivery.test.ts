@@ -9,10 +9,13 @@ import {
   whatsappParam,
 } from "@/lib/delivery-events";
 import {
+  allRows,
   manualWhatsApp,
   messagePlan,
   nobodyReason,
+  pageSize,
   processSend,
+  recipientAccount,
   runDueSends,
   type Client,
 } from "@/lib/sending";
@@ -25,6 +28,15 @@ import {
 import { readSettings, templateLanguageFor } from "@/lib/wedding-settings";
 
 type Row = Record<string, unknown>;
+
+const accounts = vi.hoisted(() => ({
+  getUserById: vi.fn(),
+  createUser: vi.fn(),
+  listUsers: vi.fn(),
+}));
+vi.mock("@/integrations/supabase/client.server", () => ({
+  supabaseAdmin: { auth: { admin: accounts } },
+}));
 
 /**
  * A small stand-in for the database: tables held in memory, with the few
@@ -40,7 +52,8 @@ function fakeDb(tables: Record<string, Row[]>) {
     let max = Infinity;
     let one = false;
     let head = false;
-    let orderKey = "";
+    const orderKeys: string[] = [];
+    let window: [number, number] | null = null;
     const rows = () => (tables[name] ??= []);
     const run = () => {
       if (action === "insert") {
@@ -73,10 +86,17 @@ function fakeDb(tables: Record<string, Row[]>) {
         tables[name] = rows().filter((r) => !hit.includes(r));
         return { data: null, error: null };
       }
-      if (orderKey)
-        hit = [...hit].sort((a, b) => String(a[orderKey]).localeCompare(String(b[orderKey])));
+      if (orderKeys.length)
+        hit = [...hit].sort((a, b) =>
+          orderKeys.reduce(
+            (order, key) => order || String(a[key]).localeCompare(String(b[key])),
+            0,
+          ),
+        );
       const count = hit.length;
-      hit = hit.slice(0, max);
+      if (window) hit = hit.slice(window[0], window[1] + 1);
+      // Like the real database: one call never hands over more than a thousand rows.
+      hit = hit.slice(0, Math.min(max, pageSize));
       if (head) return { data: null, count, error: null };
       return { data: one ? (hit[0] ?? null) : hit.map((r) => ({ ...r })), count, error: null };
     };
@@ -120,7 +140,11 @@ function fakeDb(tables: Record<string, Row[]>) {
         return q;
       },
       order(key: string) {
-        orderKey = key;
+        orderKeys.push(key);
+        return q;
+      },
+      range(from: number, to: number) {
+        window = [from, to];
         return q;
       },
       limit(count: number) {
@@ -326,14 +350,14 @@ describe("What a notification says", () => {
 
 const groupId = "g1";
 const ready = {
-  sender_email: "mariage@lp27.fr",
+  sender_email: "mariage@site.example",
   sender_verified: true,
   sending_enabled: true,
   couple_names: "A & B",
   whatsapp_template: "message_des_maries",
   whatsapp_verified: true,
   whatsapp_enabled: true,
-  site_origin: "https://lp27.fr",
+  site_origin: "https://site.example",
 };
 function connect() {
   process.env["LOVABLE_API_KEY"] = "cle";
@@ -506,7 +530,7 @@ describe("Sending what is waiting", () => {
       { channel: "email", destination: "a@example.com" },
       { channel: "whatsapp", destination: "+33611111111" },
     ]);
-    const step = await processSend(fakeDb(tables), "s1", "https://lp27.fr");
+    const step = await processSend(fakeDb(tables), "s1", "https://site.example");
     expect(step).toEqual({ sent: 2, failed: 0, slowed: false, remaining: 0, blocked: "" });
     expect(tables["wedding_deliveries"]).toMatchObject([
       { status: "sent", provider_id: "re_1", reason: null },
@@ -514,7 +538,10 @@ describe("Sending what is waiting", () => {
     ]);
     const [mail, chat] = sent;
     expect(mail?.url).toBe("https://connector-gateway.lovable.dev/resend/emails");
-    expect(mail?.body).toMatchObject({ from: "A & B <mariage@lp27.fr>", to: ["a@example.com"] });
+    expect(mail?.body).toMatchObject({
+      from: "A & B <mariage@site.example>",
+      to: ["a@example.com"],
+    });
     // WhatsApp: the approved template, in the group's language, text on one line, then the link.
     expect(chat?.url).toBe("https://graph.facebook.com/1234567890/messages");
     expect(chat?.body).toEqual({
@@ -530,7 +557,7 @@ describe("Sending what is waiting", () => {
             type: "body",
             parameters: [
               { type: "text", text: "Bonjour, le programme est en ligne." },
-              { type: "text", text: "https://lp27.fr/" },
+              { type: "text", text: "https://site.example/" },
             ],
           },
         ],
@@ -545,7 +572,7 @@ describe("Sending what is waiting", () => {
     await processSend(
       fakeDb(queued([{ channel: "whatsapp", destination: "+33611111111" }])),
       "s1",
-      "https://lp27.fr",
+      "https://site.example",
     );
     expect(sent[0]?.url).toBe("https://graph.facebook.com/v25.0/1234567890/messages");
   });
@@ -555,7 +582,7 @@ describe("Sending what is waiting", () => {
     const sent = services();
     const tables = queued([{ channel: "whatsapp", destination: "+33611111111" }]);
     (tables["wedding_contacts"]?.[1] as Row)["opted_out"] = true;
-    const step = await processSend(fakeDb(tables), "s1", "https://lp27.fr");
+    const step = await processSend(fakeDb(tables), "s1", "https://site.example");
     expect(step).toMatchObject({ sent: 0, failed: 0, remaining: 0 });
     expect(tables["wedding_deliveries"]?.[0]).toMatchObject({
       status: "skipped",
@@ -572,7 +599,7 @@ describe("Sending what is waiting", () => {
     const tables = queued([
       { channel: "whatsapp", destination: "+33611111111", reason: "Manque : Camille (Dîner)" },
     ]);
-    const step = await processSend(fakeDb(tables), "s1", "https://lp27.fr");
+    const step = await processSend(fakeDb(tables), "s1", "https://site.example");
     expect(step).toMatchObject({ sent: 0, failed: 0, slowed: true, remaining: 1 });
     expect(tables["wedding_deliveries"]?.[0]).toMatchObject({
       status: "queued",
@@ -595,7 +622,7 @@ describe("Sending what is waiting", () => {
       ),
     );
     const tables = queued([{ channel: "whatsapp", destination: "+33611111111" }]);
-    const step = await processSend(fakeDb(tables), "s1", "https://lp27.fr");
+    const step = await processSend(fakeDb(tables), "s1", "https://site.example");
     expect(step).toMatchObject({ sent: 0, failed: 1, remaining: 0 });
     expect(tables["wedding_deliveries"]?.[0]).toMatchObject({ status: "failed" });
     expect(String(tables["wedding_deliveries"]?.[0]?.["reason"])).toContain(
@@ -611,7 +638,7 @@ describe("Sending what is waiting", () => {
       { channel: "whatsapp", destination: "+33611111111" },
     ]);
     (tables["wedding_settings"]?.[0] as Row)["values"] = { ...ready, whatsapp_enabled: false };
-    const step = await processSend(fakeDb(tables), "s1", "https://lp27.fr");
+    const step = await processSend(fakeDb(tables), "s1", "https://site.example");
     expect(step).toEqual({
       sent: 1,
       failed: 0,
@@ -629,8 +656,8 @@ describe("Sending what is waiting", () => {
     const tables = queued([{ channel: "email", destination: "a@example.com" }]);
     const db = fakeDb(tables);
     const [first, second] = await Promise.all([
-      processSend(db, "s1", "https://lp27.fr"),
-      processSend(db, "s1", "https://lp27.fr"),
+      processSend(db, "s1", "https://site.example"),
+      processSend(db, "s1", "https://site.example"),
     ]);
     expect(first.sent + second.sent).toBe(1);
     expect(sent).toHaveLength(1);
@@ -666,12 +693,26 @@ describe("Messages programmed for later", () => {
       ["due", "whatsapp", "skipped"],
     ]);
     // Links use the site's own address kept in the settings, and the reminder names what is missing.
-    expect(String(sent[0]?.body["html"])).toContain('href="https://lp27.fr/"');
+    expect(String(sent[0]?.body["html"])).toContain('href="https://site.example/"');
     expect(String(sent[0]?.body["html"])).toContain("Camille (Dîner)");
     expect(JSON.stringify(sent[1]?.body)).toContain(
       "Pensez à répondre. We are still waiting for the reply of: Camille (Dîner)",
     );
-    // A second run finds nothing new to do.
+    // Its recipients are fixed: it is no longer a programmed message, the later one still is.
+    expect(tables["wedding_sends"]?.map((send) => [send["id"], send["scheduled_at"]])).toEqual([
+      ["due", null],
+      ["later", future],
+    ]);
+    // A second run finds nothing new to do, even though someone else now owes an answer.
+    tables["wedding_guests"]?.push({ id: "p2", name: "Alex", group_id: "g2" });
+    tables["event_eligibility"]?.push({ guest_id: "p2", event_id: "e1" });
+    tables["invitation_recipients"]?.push({
+      id: "r2",
+      group_id: "g2",
+      sign_in_email: "alex@example.com",
+      preferred_language: "fr",
+      revoked_at: null,
+    });
     expect(await runDueSends(db, "https://autre.example")).toEqual({
       planned: 0,
       sent: 0,
@@ -688,7 +729,7 @@ describe("Messages programmed for later", () => {
       wedding_sends: [programmed(past)],
       wedding_responses: [{ guest_id: "p1", event_id: "e1", attending: false, group_id: groupId }],
     });
-    const run = await runDueSends(fakeDb(tables), "https://lp27.fr");
+    const run = await runDueSends(fakeDb(tables), "https://site.example");
     expect(run).toEqual({ planned: 1, sent: 0, failed: 0, remaining: 0 });
     expect(tables["wedding_deliveries"]).toMatchObject([
       { send_id: "due", status: "skipped", reason: nobodyReason },
@@ -719,14 +760,93 @@ describe("Messages programmed for later", () => {
       })),
     });
     const db = fakeDb(tables);
-    expect(await runDueSends(db, "https://lp27.fr")).toEqual({
+    expect(await runDueSends(db, "https://site.example")).toEqual({
       planned: 0,
       sent: 5,
       failed: 0,
       remaining: 2,
     });
-    expect(await runDueSends(db, "https://lp27.fr")).toMatchObject({ sent: 2, remaining: 0 });
+    expect(await runDueSends(db, "https://site.example")).toMatchObject({ sent: 2, remaining: 0 });
     expect(sent).toHaveLength(7);
+  });
+});
+
+describe("Lists longer than one page", () => {
+  it("reads every row, a thousand at a time", async () => {
+    const rows = Array.from({ length: 2300 }, (_, index) => ({
+      id: String(index).padStart(5, "0"),
+      send_id: "s1",
+    }));
+    const db = fakeDb({ wedding_deliveries: rows });
+    // One call alone stops at a thousand, silently.
+    const single = await db.from("wedding_deliveries").select("*");
+    expect(single.data).toHaveLength(1000);
+    const all = await allRows((from, to) =>
+      db.from("wedding_deliveries").select("*").order("id").range(from, to),
+    );
+    expect(all).toHaveLength(2300);
+    expect(new Set(all.map((row) => row.id)).size).toBe(2300);
+  });
+
+  it("reminds everyone who owes an answer, beyond the first thousand invitations to events", async () => {
+    // 1 200 guests of other groups come first in the list: the awaited guest is past the first page.
+    const others = Array.from({ length: 1200 }, (_, index) => ({
+      guest_id: `a${String(index).padStart(5, "0")}`,
+      event_id: "e1",
+    }));
+    const tables = world({ event_eligibility: [...others, { guest_id: "p1", event_id: "e1" }] });
+    const plan = await messagePlan(
+      fakeDb(tables),
+      { ...announcement, kind: "reminder", channels: ["email"] },
+      false,
+    );
+    expect(plan.map((d) => d.destination)).toEqual(["camille@example.com"]);
+  });
+});
+
+describe("The sign-in account behind an invited address", () => {
+  beforeEach(() => {
+    for (const call of Object.values(accounts)) call.mockReset();
+  });
+
+  it("is created the first time it is needed", async () => {
+    accounts.createUser.mockResolvedValue({ data: { user: { id: "u-new" } }, error: null });
+    expect(await recipientAccount({ user_id: null, sign_in_email: "camille@example.com" })).toBe(
+      "u-new",
+    );
+    expect(accounts.createUser).toHaveBeenCalledExactlyOnceWith({
+      email: "camille@example.com",
+      email_confirm: false,
+    });
+  });
+
+  it("is found when the address already has one", async () => {
+    accounts.createUser.mockResolvedValue({ data: { user: null }, error: { message: "exists" } });
+    accounts.listUsers.mockResolvedValue({
+      data: { users: [{ id: "u-old", email: "Camille@Example.com" }] },
+      error: null,
+    });
+    expect(await recipientAccount({ user_id: null, sign_in_email: "camille@example.com" })).toBe(
+      "u-old",
+    );
+  });
+
+  it("is refused when it no longer carries the recipient's address", async () => {
+    accounts.getUserById.mockResolvedValue({
+      data: { user: { id: "u1", email: "ancienne@example.com" } },
+      error: null,
+    });
+    await expect(
+      recipientAccount({ user_id: "u1", sign_in_email: "camille@example.com" }),
+    ).rejects.toThrow("L’adresse de cet accès a changé");
+    accounts.getUserById.mockResolvedValue({
+      data: { user: { id: "u1", email: "camille@example.com" } },
+      error: null,
+    });
+    expect(await recipientAccount({ user_id: "u1", sign_in_email: "camille@example.com" })).toBe(
+      "u1",
+    );
+    expect(accounts.createUser).not.toHaveBeenCalled();
   });
 });
 
@@ -745,7 +865,7 @@ describe("The addresses the services call", () => {
   const mailRequest = (payload: Row, sign = true) => {
     const body = JSON.stringify(payload);
     const proof = signedMail(body);
-    return new Request("https://lp27.fr/api/public/hooks/resend", {
+    return new Request("https://site.example/api/public/hooks/resend", {
       method: "POST",
       body,
       headers: sign
@@ -792,7 +912,7 @@ describe("The addresses the services call", () => {
     const check = (token: string) =>
       handleWhatsAppCheck(
         new Request(
-          `https://lp27.fr/api/public/hooks/whatsapp?hub.mode=subscribe&hub.verify_token=${token}&hub.challenge=4242`,
+          `https://site.example/api/public/hooks/whatsapp?hub.mode=subscribe&hub.verify_token=${token}&hub.challenge=4242`,
         ),
       );
     expect(check("mot").status).toBe(403);
@@ -829,7 +949,7 @@ describe("The addresses the services call", () => {
       ],
     });
     const request = (signature: string) =>
-      new Request("https://lp27.fr/api/public/hooks/whatsapp", {
+      new Request("https://site.example/api/public/hooks/whatsapp", {
         method: "POST",
         body,
         headers: { "x-hub-signature-256": signature },
@@ -845,7 +965,7 @@ describe("The addresses the services call", () => {
 
   it("runs the scheduled job only for a caller the scheduler's check lets through", async () => {
     const reach = vi.fn();
-    const request = new Request("https://lp27.fr/api/public/jobs/sends", { method: "POST" });
+    const request = new Request("https://site.example/api/public/jobs/sends", { method: "POST" });
     const refused = await handleSendsJob(
       request,
       reach,

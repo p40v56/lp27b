@@ -7,7 +7,7 @@ import { isWeddingDay, mealCountLimit, mealNameLimit, readSettings, templateLang
 import { isProgrammeFile, momentAddressLimit, momentBodyLimit, momentTitleLimit, programmeImageLimit, programmeLimit, readProgramme, sortProgramme, validEventId, validMomentId, validMomentImage, validMomentTime } from './programme';
 import { plainText } from './rich-text';
 import { composeMail, mailLink, siteOrigin } from './mail';
-import { checked, deliverEmail, deliverWhatsApp, emailBlock, issuePersonalToken, messagePlan, processSend, required, senderLine, sendingStatus, whatsappBlock, whatsappConnected, type Client } from './sending';
+import { allRows, checked, deliverEmail, deliverWhatsApp, emailBlock, issuePersonalToken, messagePlan, processSend, recipientAccount, required, senderLine, sendingStatus, whatsappBlock, whatsappConnected, type Client } from './sending';
 import { dressImageLimit, isSiteFile, pageTextLimit, placeLimit, readDressCode, readTravel, shortTextLimit, stayLimit, validDressImage, validPageId, validStanding, validTravelImage, validWebsite } from './site-pages';
 import { invitationInput, recipientIdentityChanged } from './invitation-input';
 import { guestContactInput } from './guest-contact-input';
@@ -162,13 +162,14 @@ export const updateGuestDetails = createServerFn({method:'POST'}).middleware([re
 
 export const weddingManagement = createServerFn({method:'POST'}).middleware([requireSupabaseAuth]).handler(async({context})=>{
   const c=context.supabase;await assertAdmin(c);
+  // Lists that can pass a thousand rows (answers, messages sent) are read page by page: a single call stops at a thousand without saying so.
   const [groups,guests,recipients,events,eligibility,responses,songs,contacts,slots,sections,tables,seats,photos,sends,deliveries,settings,audit]=await Promise.all([
-    c.from('invitation_groups').select('*').order('display_name'),c.from('wedding_guests').select('*').order('name'),c.from('invitation_recipients').select('id,group_id,name,sign_in_email,recipient_slot,preferred_language,revoked_at,user_id'),c.from('wedding_events').select('*'),c.from('event_eligibility').select('*'),c.from('wedding_responses').select('*'),c.from('wedding_songs').select('*'),c.from('wedding_contacts').select('*'),c.from('wedding_plus_ones').select('*'),c.from('wedding_sections').select('*').order('position'),c.from('wedding_tables').select('*'),c.from('wedding_seats').select('*'),c.from('wedding_photos').select('*').order('created_at',{ascending:false}),c.from('wedding_sends').select('*').order('created_at',{ascending:false}),c.from('wedding_deliveries').select('*'),c.from('wedding_settings').select('values').single(),c.from('wedding_audit_log').select('*').order('recorded_at',{ascending:false}).limit(300),
+    c.from('invitation_groups').select('*').order('display_name'),c.from('wedding_guests').select('*').order('name'),c.from('invitation_recipients').select('id,group_id,name,sign_in_email,recipient_slot,preferred_language,revoked_at,user_id'),c.from('wedding_events').select('*'),allRows((from,to)=>c.from('event_eligibility').select('*').order('guest_id').order('event_id').range(from,to)),allRows((from,to)=>c.from('wedding_responses').select('*').order('id').range(from,to)),allRows((from,to)=>c.from('wedding_songs').select('*').order('id').range(from,to)),c.from('wedding_contacts').select('*'),c.from('wedding_plus_ones').select('*'),c.from('wedding_sections').select('*').order('position'),c.from('wedding_tables').select('*'),c.from('wedding_seats').select('*'),c.from('wedding_photos').select('*').order('created_at',{ascending:false}),c.from('wedding_sends').select('*').order('created_at',{ascending:false}),allRows((from,to)=>c.from('wedding_deliveries').select('*').order('id').range(from,to)),c.from('wedding_settings').select('values').single(),c.from('wedding_audit_log').select('*').order('recorded_at',{ascending:false}).limit(300),
   ]);
   const savedSettings=required(checked(settings)).values;
   const allPhotos=checked(photos)??[];
   const groupMessages=allPhotos.filter(row=>isGroupMessage(row.storage_path)).map(row=>({groupId:row.group_id,text:row.caption,savedAt:row.created_at}));
-  return {groups:checked(groups)??[],guests:checked(guests)??[],recipients:checked(recipients)??[],events:checked(events)??[],eligibility:checked(eligibility)??[],responses:checked(responses)??[],songs:checked(songs)??[],contacts:checked(contacts)??[],slots:checked(slots)??[],sections:checked(sections)??[],tables:checked(tables)??[],seats:checked(seats)??[],photos:await photoUrls(c,allPhotos.filter(row=>!isGroupMessage(row.storage_path))),groupMessages,sends:checked(sends)??[],deliveries:checked(deliveries)??[],settings:savedSettings,sendingStatus:sendingStatus(),programmeImages:await programmeImageUrls([...readProgramme(savedSettings).map(m=>m.image),...readTravel(savedSettings).places.map(p=>p.image),...readTravel(savedSettings).stays.map(x=>x.image),...readDressCode(savedSettings).images]),audit:checked(audit)??[]};
+  return {groups:checked(groups)??[],guests:checked(guests)??[],recipients:checked(recipients)??[],events:checked(events)??[],eligibility,responses,songs,contacts:checked(contacts)??[],slots:checked(slots)??[],sections:checked(sections)??[],tables:checked(tables)??[],seats:checked(seats)??[],photos:await photoUrls(c,allPhotos.filter(row=>!isGroupMessage(row.storage_path))),groupMessages,sends:checked(sends)??[],deliveries,settings:savedSettings,sendingStatus:sendingStatus(),programmeImages:await programmeImageUrls([...readProgramme(savedSettings).map(m=>m.image),...readTravel(savedSettings).places.map(p=>p.image),...readTravel(savedSettings).stays.map(x=>x.image),...readDressCode(savedSettings).images]),audit:checked(audit)??[]};
 });
 export type ManagementData=Awaited<ReturnType<typeof weddingManagement>>;
 export const createGuestInvitation = createServerFn({method:'POST'}).middleware([requireSupabaseAuth])
@@ -588,13 +589,17 @@ export const requestGuestCode=createServerFn({method:'POST'})
    const settings=required(checked(await supabaseAdmin.from('wedding_settings').select('values').single())).values;
    const config=settings&&typeof settings==='object'&&!Array.isArray(settings)?settings:{};
    if(config['sender_verified']!==true || config['access_email_enabled']!==true || typeof config['sender_email']!=='string') return {status:'setup_required' as const};
-   const recipient=checked(await supabaseAdmin.from('invitation_recipients').select('user_id,sign_in_email').eq('sign_in_email',data.email.toLowerCase()).is('revoked_at',null).maybeSingle());
-   if(!recipient?.user_id) return {status:'unknown' as const};
+   const recipient=checked(await supabaseAdmin.from('invitation_recipients').select('id,user_id,sign_in_email').eq('sign_in_email',data.email.toLowerCase()).is('revoked_at',null).maybeSingle());
+   if(!recipient) return {status:'unknown' as const};
+   // An invited address whose personal link was never issued has no sign-in account yet: it gets one now,
+   // so the code works for every invited address and not only for those already sent a link.
+   if(!recipient.user_id) checked(await supabaseAdmin.from('invitation_recipients').update({user_id:await recipientAccount(recipient)}).eq('id',recipient.id).is('user_id',null));
    const generated=await supabaseAdmin.auth.admin.generateLink({type:'magiclink',email:recipient.sign_in_email});
    if(generated.error || !generated.data.properties?.email_otp) throw new Error('Envoi indisponible.');
    const key=process.env['LOVABLE_API_KEY'],connection=process.env['RESEND_API_KEY'];
    if(!key || !connection) return {status:'setup_required' as const};
    const result=await fetch('https://connector-gateway.lovable.dev/resend/emails',{method:'POST',headers:{'Content-Type':'application/json',Authorization:`Bearer ${key}`,'X-Connection-Api-Key':connection},body:JSON.stringify({from:config['sender_email'],to:[recipient.sign_in_email],subject:'Votre code d’accès · Your access code',text:`Votre code d’accès à l’invitation : ${generated.data.properties.email_otp}\n\nYour invitation access code: ${generated.data.properties.email_otp}\n\nCe code expire bientôt. This code expires soon.`})});
-   if(!result.ok){const body=await result.text();console.error(`Resend [${result.status}]: ${body}`);throw new Error(`Resend [${result.status}]: ${body}`);}
+   // The mail service's own answer stays in the server's log: a visitor only learns that it did not work.
+   if(!result.ok){const body=await result.text();console.error(`Resend [${result.status}]: ${body}`);throw new Error('Envoi indisponible.');}
    return {status:'sent' as const};
  });

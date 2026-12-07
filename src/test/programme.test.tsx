@@ -56,7 +56,7 @@ describe("Programme settings", () => {
       programme: [
         {
           id: "brunch",
-          date: "2027-02-30",
+          date: "2030-02-30",
           time: "25:00",
           title: { fr: "Brunch", de: "Brunch", en: "" },
           body: { fr: "À <b>demain</b>" },
@@ -98,12 +98,12 @@ describe("Programme settings", () => {
   it("orders moments by day and time, undated ones on the wedding day", () => {
     const moments = [
       { id: "late", date: "", time: "23:00" },
-      { id: "brunch", date: "2027-06-25", time: "11:00" },
+      { id: "brunch", date: "2030-06-25", time: "11:00" },
       { id: "untimed", date: "", time: "" },
-      { id: "eve", date: "2027-06-23", time: "19:00" },
+      { id: "eve", date: "2030-06-23", time: "19:00" },
       { id: "early", date: "", time: "16:30" },
     ];
-    expect(sortProgramme(moments, "2027-06-24").map((m) => m.id)).toEqual([
+    expect(sortProgramme(moments, "2030-06-24").map((m) => m.id)).toEqual([
       "eve",
       "early",
       "late",
@@ -176,7 +176,7 @@ describe("Formatted text", () => {
 describe("Programme timeline", () => {
   const moments = defaultProgramme.map((m) => ({
     ...m,
-    date: "2027-06-24",
+    date: "2030-06-24",
     imageUrl: "",
     calendarStart: "",
   }));
@@ -193,7 +193,7 @@ describe("Programme timeline", () => {
       />,
     );
     expect(screen.getByRole("heading", { level: 2, name: "Le programme" })).toBeInTheDocument();
-    expect(screen.getByText("24 juin 2027")).toBeInTheDocument();
+    expect(screen.getByText("24 juin 2030")).toBeInTheDocument();
     const rows = screen.getAllByRole("listitem");
     expect(rows).toHaveLength(5);
     expect(within(rows[0] as HTMLElement).getByText("16h30")).toBeInTheDocument();
@@ -258,7 +258,7 @@ describe("Programme timeline", () => {
           {
             ...first,
             address: "Église Saint-Exemple, 91750 Nainville",
-            calendarStart: "2027-06-24T14:30:00.000Z",
+            calendarStart: "2030-06-24T14:30:00.000Z",
           },
           second,
         ]}
@@ -275,7 +275,7 @@ describe("Programme timeline", () => {
     );
     expect(saved[0]?.type).toBe("text/calendar");
     expect(saved[0]?.text).toContain("SUMMARY:Un grand OUI");
-    expect(saved[0]?.text).toContain("DTSTART:20270624T143000Z");
+    expect(saved[0]?.text).toContain("DTSTART:20300624T143000Z");
     expect(saved[0]?.text).toContain("LOCATION:Église Saint-Exemple\\, 91750 Nainville");
     vi.unstubAllGlobals();
     vi.stubGlobal(
@@ -293,7 +293,7 @@ describe("Programme timeline", () => {
     if (!first || !second) throw new Error("missing moment");
     render(
       <ProgrammeTimeline
-        moments={[first, { ...second, date: "2027-06-25" }]}
+        moments={[first, { ...second, date: "2030-06-25" }]}
         locale="fr"
         fallback="fr"
         heading="Le programme"
@@ -301,13 +301,13 @@ describe("Programme timeline", () => {
         calendar="Ajouter à mon calendrier"
       />,
     );
-    expect(screen.getByText("24 juin 2027")).toBeInTheDocument();
-    expect(screen.getByText("25 juin 2027")).toBeInTheDocument();
+    expect(screen.getByText("24 juin 2030")).toBeInTheDocument();
+    expect(screen.getByText("25 juin 2030")).toBeInTheDocument();
   });
 });
 
 describe("Programme editor for the administrators", () => {
-  const data = { settings: { wedding_date: "2027-06-24" }, programmeImages: {}, events: [] };
+  const data = { settings: { wedding_date: "2030-06-24" }, programmeImages: {}, events: [] };
   const management = data as unknown as ManagementData;
 
   it("lists the proposed moments and saves an added one in time order", async () => {
@@ -408,7 +408,7 @@ describe("Programme editor for the administrators", () => {
           id: eventId,
           name: { fr: "Mariage" },
           venue: { fr: "Château" },
-          starts_at: "2027-06-24T14:30:00Z",
+          starts_at: "2030-06-24T14:30:00Z",
           time_zone: "Europe/Paris",
           published: true,
         },
@@ -424,7 +424,7 @@ describe("Programme editor for the administrators", () => {
     expect(sent.moments).toHaveLength(6);
     expect(sent.moments.find((m) => m["eventId"] === eventId)).toMatchObject({
       id: `e-${eventId}`,
-      date: "2027-06-24",
+      date: "2030-06-24",
       time: "16:30",
       title: { fr: "Mariage" },
       address: "Château",
